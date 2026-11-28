@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.pl = {
     'divHelpContent3p5': 'Przeciągnij w lewo/prawo, aby przejść do następnego/poprzedniego rozdziału. (Standardowo: opcja jest włączona. Możesz wyłączyć tę funkcję w menu Opcje.)',
     'divHelpContent3p12': 'Kliknij w lewy/prawy pusty margines, aby przewinąć do góry/dołu tekst.(Standardowo: opcja jest wyłaczona. Możesz włączyć tę funkcję w menu Opcje.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Import ebooków z',
     'btnScanSingleDirectory': 'CARD/minstrel', // Wyłącznie katalog minstrel

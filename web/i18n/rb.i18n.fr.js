@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.fr = {
     'divHelpContent3p5': 'Faites glisser vers la gauche/droite pour aller au chapitre suivant/précédent. (Ce paramètre est actif par défaut. Vous pouvez le désactiver dans les Options.)',
     'divHelpContent3p12': 'Cliquez  sur les marges de gauche ou de droite pour faire défiler le texte de haut en bas. (Ce paramètre est désactivé par défaut. Vous pouvez l\'activer dans les Options.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padoue, Italie',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Importez des eBooks depuis',
     'btnScanSingleDirectory': 'CARD/minstrel', // Uniquement le catalogue minstrel

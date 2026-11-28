@@ -72,7 +72,7 @@ RB.Library.initializeUI = function() {
     RB.UI.setIcon(RB.Library.UI.btnSort, RB.Storage.isAppParameterTrue(RB.Storage.Keys.LIBRARY_INVERT_SORT), 'sort-by-alphabet-alt', 'sort-by-alphabet');
     
     // set title
-    RB.Library.setTitle(RB.Config.Minstrel.publicName);
+    RB.Library.setTitle(RB.Library.getAppName());
     
     // create manager objects
     RB.Library.createManagers();
@@ -651,7 +651,7 @@ RB.Library.populateLibraryList = function() {
     RB.UI.refreshListview(lv_id);
    
     // set title "[NUM] Minstrel", where NUM is the number of items
-    RB.Library.setTitle("[" + RB.Library.sortedItems.length + "] " + RB.Config.Minstrel.publicName);
+    RB.Library.updateTitle();
 
     // hide spinner
     RB.UI.showSpinner(false);
@@ -857,6 +857,7 @@ RB.Library.onDRSUpdate = function() {
 RB.Library.onLanguageChanged = function() {
     RB.UI.language = RB.Storage.get(RB.Storage.Keys.UI_LANGUAGE);
     RB.UI.loadLocalization();
+    RB.Library.updateTitle();
 };
 RB.Library.chooseOtherDirectory = function() {
     if (RB.App.isAndroid()) {
@@ -951,6 +952,25 @@ RB.Library.onOpenWith = function(request) {
         RB.UI.showNotification('Imported: ' + request.name);
         RB.Library.refreshLibraryList(true);
     }
+};
+
+// app name in the UI language ("吟遊詩人" in Japanese);
+// a spin-off name set in RB.Config is used as it is
+RB.Library.getAppName = function() {
+    var name = RB.Config.Minstrel.publicName;
+    if ((name === 'Minstrel') && (RB.UI.i18n)) {
+        var localized = RB.UI.i18n('txtAppName');
+        if (localized) {
+            return localized;
+        }
+    }
+    return name;
+};
+
+// title "[NUM] name", where NUM is the number of items
+RB.Library.updateTitle = function() {
+    var count = (RB.Library.sortedItems) ? RB.Library.sortedItems.length : 0;
+    RB.Library.setTitle("[" + count + "] " + RB.Library.getAppName());
 };
 
 // set title

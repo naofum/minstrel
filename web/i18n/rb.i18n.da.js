@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.da = {
     'divHelpContent3p5':  'Skub til venstre/højre for at gå til den næste/forrige kapitel. (Standard: til. Du kan deaktivere denne funktion i Indstillinger.)',
     'divHelpContent3p12': 'Tryk på de tomme margener til venstre/højre  til at rulle op/ned i teksten. (Standard: fra. Fra Du kan aktivere denne funktion i Indstillinger.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Importér eBooks fra',
     'btnScanSingleDirectory': 'CARD/minstrel', // Folder minstrel

@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.tr = {
     'divHelpContent3p5': 'Öncek,/sonraki bölüme gitmek için sola/sağa sürükleyin. (Bu özelliği Seçenekler bölümünden engelleyebilirsiniz.)',
     'divHelpContent3p12': 'Metni yukarı aşağı kaydırmak için sol/sağ sayfa boşluklarına dokunun. (Bu özelliği seçenekler bölümünde açabilirsiniz.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italya',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Dışardan sesli kitap yükle',
     'btnScanSingleDirectory': 'CARD/minstrel', // Minstrel klasörü

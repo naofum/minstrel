@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.en = {
     'divHelpContent3p5':  'Swipe left/right to go to the next/previous chapter. (Default: on. You can disable this feature in the Options.)',
     'divHelpContent3p12': 'Tap on the left/right blank margins to scroll up/down the text. (Default: off. You can enable this feature in the Options.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Import eBooks From',
     'btnScanSingleDirectory': 'CARD/minstrel', // Only minstrel directory

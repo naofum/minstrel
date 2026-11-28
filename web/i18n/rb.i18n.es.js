@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.es = {
     'divHelpContent3p5': 'Deslizar derecha/izquierda para ir al próximo/anterior capítulo. (Habilitada de inicio. Se puede deshabilitar esta característica en Opciones.)',
     'divHelpContent3p12': 'Tocar en los márgenes en blanco izquierdo/derecho para subir/bajar en el texto. (No habilitada de inicio. Se puede habilitar esta característica en Opciones.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Importar eBooks de',
     'btnScanSingleDirectory': 'CARD/minstrel', // Sólo el directorio Minstrel

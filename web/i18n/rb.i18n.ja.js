@@ -60,7 +60,7 @@ RB.Localization.LocalizedStrings.ja = {
     'btnRefresh': '更新',
     'btnSortLabels': [ 'タイトル', '作者', 'ナレーター', '期間', '言語', 'シリーズ', '最近開いた' ],
     'btnHelp': 'ヘルプ',
-    'txtHelp': 'Minstrel',
+    'txtHelp': '吟遊詩人',
     'btnHelpBack': '戻る',
     'divHelpContent1p1': 'ヘルプ',
     'divHelpContent1p2': '吟遊詩人は、リフローの EPUB3 形式のオーディオ eBook を読書/リスニングするアプリです。吟遊詩人は ReadBeyond によるプロジェクトをベースにしています。',
@@ -84,7 +84,9 @@ RB.Localization.LocalizedStrings.ja = {
     'divHelpContent3p5':  '右/左にスワイプすると、次/前の章に移動します。 (デフォルト: オン。オプションでこの機能を無効にすることができます。)',
     'divHelpContent3p12': '右/左の余白マージンをタップすると、テキストを上/下にスクロールします。 (デフォルト: オフ。オプションでこの機能を有効にすることができます。)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
-    'txtNotice': 'Minstrel',
+    'txtAppName': '吟遊詩人',
+
+    'txtNotice': '吟遊詩人',
     'txtImportFrom': 'eBooks のインポート元',
     'btnScanSingleDirectory': 'CARD/minstrel', // Only minstrel directory
     'btnScanEntireCard': 'メモリーカード全体',
@@ -333,7 +335,7 @@ RB.Localization.LocalizedStrings.ja = {
     'txtNotice1': '警告',
     'txtNotice2': 'このブックは EPUB 3 オーディオ eBook ではないようです。',
     'txtNotice3': 'ReadBeyond は適切にレンダリングされることを保証しません。',
-    'txtNotice4': '何か問題が発生した場合は、Minstrel を終了して、もう一度起動してみてください。',
+    'txtNotice4': '何か問題が発生した場合は、吟遊詩人 を終了して、もう一度起動してみてください。',
     'txtNotice5': '(ホーム ▶ 設定 ▶ EPUB から、このポップアップを無効にすることができます。)',
     'btnNoticeClose': 'OK',
     'txtQuit1': 'ブックを閉じる',

@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.de = {
     'divHelpContent3p5': 'Wischen Sie nach links / rechts, um zum nächsten / vorherigen Kapitel zu kommen. (Standardgemäß aktiviert. Sie können diese Funktion in den Optionen deaktivieren.)',
     'divHelpContent3p12': 'Tippen Sie auf die leeren Ränder links oder rechts, um durch den Text hoch oder runter zu scrollen. (Standardgemäß deaktiviert. Sie können diese Funktion in den Optionen aktivieren.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padua, Italien',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'eBooks importieren aus',
     'btnScanSingleDirectory': 'CARD/minstrel', // Nur im Minstrel-Verzeichnis

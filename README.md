@@ -1,80 +1,78 @@
-# Minstrel (modernized edition)
+# Minstrel/吟遊詩人（モダナイズ版）
 
-**Minstrel** is a FLOSS hybrid reading app designed for Audio-eBooks.
+[English](README-en.md)
 
-This repository is a **modernized continuation** of the original
-[Minstrel][webpage] by [ReadBeyond][rb] / [Alberto Pettarin][ap],
-with great thanks to the original authors for their wonderful work.
-It keeps the same reader engine and UI, but replaces the legacy
-Cordova build with a current architecture:
+**Minstrel** は、音声付き電子書籍（Audio-eBook）のために作られた、自由ソフトウェアのハイブリッド読書アプリです。
 
-* the **same `web/` codebase** is shared by all platforms,
-* a small **Java backend** (JDK `HttpServer`, no dependencies) serves
-  the app for Windows/PC development,
-* the **Android app** is rebuilt with **Capacitor** and native plugins
-  (audio playback now uses **androidx.media3 / ExoPlayer**).
+このリポジトリは、[ReadBeyond][rb] / [Alberto Pettarin][ap] によるオリジナルの [Minstrel][webpage] を引き継いだ**モダナイズ版**です。
+すばらしい仕事を残してくれたオリジナルの作者に深く感謝します。
+読書エンジンと画面はそのままに、古い Cordova のビルドを現在の構成に置き換えています。
 
-* Version: 4.0.0
-* Author: naofum@gmail.com
-* Original author: [Alberto Pettarin][ap] / [ReadBeyond][rb]
-* License: MIT
-* Original Web Page: [Minstrel][webpage]
+* すべてのプラットフォームで、**同じ `web/` のコード**を共有します。
+* Windows/PC での開発用に、小さな **Java のバックエンド**（JDK の `HttpServer`、依存ライブラリなし）がアプリを配信します。
+* **Android アプリ**は **Capacitor** とネイティブプラグインで作り直しました（音声の再生には **androidx.media3 / ExoPlayer** を使います）。
+
+* バージョン: 4.0.0
+* 作者: naofum@gmail.com
+* オリジナルの作者: [Alberto Pettarin][ap] / [ReadBeyond][rb]
+* ライセンス: MIT
+* オリジナルの Web ページ: [Minstrel][webpage]
 
 ---
 
-## Repository layout
+## リポジトリの構成
 
 ```
 minstrel/
-  server/   Java 21 (Maven) backend for Windows/PC development (JDK HttpServer)
-  web/      Shared UI - single source of truth used by all platforms
-  android/  Capacitor 8 Android app (package com.github.naofum.minstrel)
-  test/     End-to-end regression tests (Puppeteer)
-  data/     Runtime data / sample books (minstrel/...)
+  server/   Windows/PC 開発用の Java 21（Maven）バックエンド（JDK HttpServer）
+  web/      共通の画面。すべてのプラットフォームが使う唯一のソース
+  android/  Capacitor 8 の Android アプリ（パッケージ com.github.naofum.minstrel）
+  test/     エンドツーエンドの回帰テスト（Puppeteer）
+  data/     実行時のデータとサンプルの本（minstrel/...）
+  docs/     設計メモなど
 ```
 
-The platform differences are confined to a thin transport layer:
+プラットフォームの違いは、薄い通信層だけに閉じ込めています。
 
-* in a browser the app talks to the local Java server over HTTP
-  (`/api/commander`, `/api/librarian`, `/api/unzipper`),
-* on Android it talks to the native Capacitor plugins
-  (`Commander`, `Librarian`, `Unzipper`, `Media`).
+* ブラウザでは、ローカルの Java サーバーと HTTP で通信します
+  （`/api/commander`、`/api/librarian`、`/api/unzipper`）。
+* Android では、Capacitor のネイティブプラグインと通信します
+  （`Commander`、`Librarian`、`Unzipper`、`Media`、`Importer`、`Tts`）。
 
 ---
 
-## Building and Running
+## ビルドと実行
 
-### System Requirements
+### 必要な環境
 
-* **Java 21** (JDK) and **Maven** (for the Windows server)
-* **Node.js / npm** (for Capacitor and the regression tests)
-* **Android SDK** (for the Android app)
-* JDK 17+ is required by the Android Gradle plugin
+* **Java 21**（JDK）と **Maven**（Windows 用サーバー）
+* **Node.js / npm**（Capacitor と回帰テスト）
+* **Android SDK**（Android アプリ）
+* Android Gradle プラグインには JDK 17 以上が必要です
 
-### Windows / PC (web app in a browser)
+### Windows / PC（ブラウザで動く Web アプリ）
 
-1. Clone the repository:
+1. リポジトリをクローンします。
 
     ```bash
     $ git clone https://github.com/naofum/minstrel.git
     $ cd minstrel
     ```
 
-2. Put your EPUB / CBZ / ABZ files into `data/minstrel/`.
+2. EPUB / CBZ / ABZ / DAISY のファイルを `data/minstrel/` に置きます。
 
-3. Build the Java server and start the app:
+3. Java サーバーをビルドして、アプリを起動します。
 
     ```bash
     $ powershell -File run.ps1
     ```
 
-    (or `run.bat`). This runs `mvn package`, starts the server at
-    `http://127.0.0.1:8000/`, and opens the app in your browser.
-    Press **"Scan default directory"** on first run to import your books.
+    （または `run.bat`）。`mvn package` を実行し、`http://127.0.0.1:8000/` でサーバーを起動して、ブラウザでアプリを開きます。
+    初回は **「ライブラリを再スキャン」** を押して、本を読み込んでください。
 
-### Android (Capacitor app)
+### Android（Capacitor アプリ）
 
-1. Install dependencies and sync the shared `web/` assets:
+1. 依存パッケージを入れて、共通の `web/` を Android 側に同期します。
 
     ```bash
     $ cd android
@@ -82,7 +80,7 @@ The platform differences are confined to a thin transport layer:
     $ npx cap sync android
     ```
 
-2. Build the debug APK from the command line:
+2. コマンドラインでデバッグ版の APK を作ります。
 
     ```bash
     $ cd android/android
@@ -90,26 +88,35 @@ The platform differences are confined to a thin transport layer:
     # APK: android/android/app/build/outputs/apk/debug/app-debug.apk
     ```
 
-    or open the project in Android Studio and run it:
+    または、Android Studio でプロジェクトを開いて実行します。
 
     ```bash
     $ cd android
     $ npx cap open android
     ```
 
-3. To run on a connected device/emulator:
+3. 接続した端末やエミュレーターで実行するには、次のようにします。
 
     ```bash
     $ npx cap run android
     ```
 
-> The Android app loads the shared `web/` code from its assets
-> (`npx cap sync` copies it). Data is stored in the app's external
-> files directory (`.../com.github.naofum.minstrel/files/minstrel/`).
+4. リリース版は R8（縮小・最適化・難読化）を有効にしてビルドします（後述）。
 
-### Regression tests (Windows web app)
+    ```bash
+    $ cd android/android
+    $ ./gradlew bundleRelease
+    # リリースごとに app/build/outputs/mapping/release/mapping.txt を保存してください
+    ```
 
-Start the Java server, then:
+> Android アプリは、共通の `web/` のコードをアプリのアセットから読み込みます
+> （`npx cap sync` でコピーされます）。`web/` を変更したら、ビルドの前に必ず同期してください。
+> データはアプリの外部ファイル用ディレクトリ（`.../com.github.naofum.minstrel/files/minstrel/`）に保存されます。
+> 登録したフォルダの本は、コピーせずにその場で読みます（後述）。
+
+### 回帰テスト（Windows の Web アプリ）
+
+Java サーバーを起動してから、次を実行します。
 
 ```bash
 $ cd test
@@ -119,145 +126,203 @@ $ npm test
 
 ---
 
-## Features
+## 機能
 
-* Supported formats: EPUB 2, EPUB 3 (reflowable and pre-paginated), CBZ, ABZ
-* Multilingual UI: EN, IT, DA, FR, DE, PL, ES, TR, JA
-* Import documents from the file system / library scanning
-* Library sorted by: author, title, narrator, duration, language, series, or recently open
-* Library titles can be filtered; book metadata is displayed
-* Reading settings saved per book, and globally customizable defaults
-* Night mode, customizable colors, orientation lock, screen brightness
-* Several reading fonts, including OpenDyslexic and TestMe fonts for dyslexic people
-* Customizable touch zones
-* Incremental unzipping of assets
-* Nearly complete support for EPUB 3 Media Overlays (SMIL / read aloud)
-* Tap-text-to-play-it, synchronous highlighting, autoscroll
-* Keep playing audio while the app is in background
-* Adjustable playback speed with rate-vs-pitch correction (0.5x-2.0x)
-* Smart footnotes
-* Image zooming
-* Support for non linear contents
-* Ignore book CSS, user-provided CSS overrules
-* Enable/disable Javascript execution
-* Presentation mode and image info in CBZ, M3U support in ABZ
-* IPA Mincho font (Japanese Edition)
+* 対応形式: EPUB 2、EPUB 3（リフロー型と固定レイアウト）、CBZ、ABZ、**DAISY 2.02、DAISY 3**
+* 多言語の画面: 英語、イタリア語、デンマーク語、フランス語、ドイツ語、ポーランド語、スペイン語、トルコ語、日本語
+* ファイルからの取り込み、ライブラリのスキャン、**フォルダの登録（コピーせずに読む）**
+* ライブラリの並べ替え: 著者、タイトル、朗読者、再生時間、言語、シリーズ、最近開いた順
+* ライブラリのタイトルでの絞り込みと、本のメタデータの表示
+* 読書の設定を本ごとに保存し、全体の既定値も変更可能
+* ナイトモード、色の変更、画面の向きの固定、画面の明るさ
+* 読書用のフォントを複数収録（ディスレクシアの方向けの OpenDyslexic と TestMe を含む）
+* タッチ操作の領域を変更可能
+* 本の中のファイルを必要な分だけ展開
+* EPUB 3 Media Overlays（SMIL、音声と本文の同期）にほぼ完全に対応
+* 本文をタップして再生、同期ハイライト、自動スクロール
+* アプリがバックグラウンドにあっても再生を継続
+* 再生速度の調整（0.5〜2.0倍、音程を保ったまま）
+* 注釈の表示
+* 画像の拡大
+* 本文の流れに含まれない（non-linear）コンテンツへの対応
+* 本の CSS を無視、利用者の CSS で上書き
+* JavaScript の実行の有効/無効
+* CBZ のプレゼンテーションモードと画像情報、ABZ の M3U プレイリスト
+* IPA 明朝フォント（日本語版）
 
-### What changed in this edition
+### このモダナイズ版での主な変更
 
-* **Audio engine**: the Android app now plays audio with
-  **androidx.media3 (ExoPlayer)** instead of the legacy
-  `MediaPlayer` + Sonic `.so`. Playback speed (0.5x-2.0x) is built-in,
-  so no native Sonic library is needed.
-* **No Cordova**: the Android app is a **Capacitor** project with small
-  native plugins; the shared UI is served from the app assets.
-* **Windows/PC development**: a zero-dependency **Java HTTP server**
-  serves the same `web/` app in a browser, so the reader can be
-  developed and tested without an Android device.
-* **Modernized front-end**: the legacy jQuery Mobile / jQuery
-  dependencies were replaced by small self-contained shims
-  (`jquery-mobile-shim.js`, `mini-jquery.js`, `mini-spectrum.js`),
-  reducing dependency risk while keeping the same look and behavior.
+* **音声エンジン**: Android アプリは、古い `MediaPlayer` と Sonic の `.so` の代わりに、
+  **androidx.media3（ExoPlayer）** で音声を再生します。再生速度（0.5〜2.0倍）は組み込みの機能で、
+  Sonic のネイティブライブラリは不要です。
+* **Cordova の廃止**: Android アプリは、小さなネイティブプラグインを持つ **Capacitor** のプロジェクトです。
+  共通の画面はアプリのアセットから配信します。
+* **Windows/PC での開発**: 依存ライブラリのない **Java の HTTP サーバー**が、同じ `web/` のアプリをブラウザに配信します。
+  Android の端末がなくても、リーダーの開発と試験ができます。
+* **フロントエンドの刷新**: 古い jQuery Mobile / jQuery への依存を、小さな自前の代替
+  （`jquery-mobile-shim.js`、`mini-jquery.js`、`mini-spectrum.js`）に置き換えました。
+  見た目と動きはそのままで、依存によるリスクを減らしています。
+
+### 追加した機能（Android）
+
+#### ライブラリと取り込み
+
+* **フォルダの登録（コピーしない）**: 「フォルダーを追加」で選んだフォルダ（SAF）を登録し、
+  中の本をコピーせずにその場で読みます。読み取りの許可だけを保存し、
+  インポートの画面で登録フォルダの一覧を表示して、削除もできます。
+* **ファイルの取り込み**: 1冊ずつ選ぶ取り込みは、今までどおりアプリのフォルダにコピーします。
+  ほかのアプリの「Minstrelで開く」にも対応しています。
+* **差分スキャン**: 前回のスキャンからサイズと更新日時が変わっていない本は、解析と表紙のサムネイル作成を省きます。
+* **手動スキャン**: 起動時の自動スキャンはやめ、保存済みの一覧を表示します。
+  スキャンは「ライブラリを再スキャン」と、フォルダの追加・削除の直後に行います。
+* **ZIP をその場で読む**: 本は Apache Commons Compress でシークしながら読み、必要なエントリーだけを取り出します。
+  登録フォルダの本（`content://`）も、コピーせずに読みます。
+* **CP932 のファイル名**: ZIP 内のファイル名が UTF-8 として正しくない場合は、CP932（Shift_JIS）として読みます。
+
+#### DAISY 2.02 / DAISY 3
+
+* 拡張子 `.zip` の DAISY の本を中身で判定し、ライブラリに「DAISY」として表示します。
+* 本を開くときに、展開先に EPUB 3 の構成（OPF、目次、XHTML、SMIL 3.0）を作り直し、EPUB のリーダーで読みます。
+  再生、ハイライト、縦書き、TTS、読書位置の保存は、EPUB と同じように使えます。
+* DAISY 2.02 はテキスト付きと音声のみの両方に対応しています。音声のみの本は、目次（NCC）の見出しを章として表示します。
+* DAISY 3 は DTBook を XHTML に、NCX を目次に変換します。テキストだけの DAISY 3 は TTS で読み上げます。
+* 本の中のテキストファイルは、宣言された文字コード、UTF-8、CP932（Shift_JIS）の順に判定して読みます。
+* DAISY の本の CSS は、単独のページ表示を前提にした位置や大きさの指定（`position`、`float`、固定の幅や高さ、大きな余白）を無効にします。
+
+#### 読み上げ（TTS）
+
+* 音声のない EPUB や DAISY 3 の本を、Android の音声合成（TextToSpeech）で読み上げます。設定でオフにできます。
+* 本文を文ごとに分け、読み上げている文をハイライトし、自動でスクロールします。次の章へも自動で進みます。
+* ルビのある箇所は、ルビの読みで読み上げます。
+* 読み上げは MediaSession に組み込んでいるので、通知、ロック画面、Bluetooth やヘッドセットのボタンで、
+  再生、一時停止、前後の文への移動ができます。画面を消しても読み続けます。
+* 再生時間とスライダーは、文字数から見積もった値です。
+
+#### 音声の再生
+
+* **MediaSessionService**: 音声の再生はフォアグラウンドサービスの MediaSession で行い、
+  通知とロック画面に再生の操作を表示します。音声付きの本と TTS で、同じ操作を使えます。
+* **章をまたいだ再生**: 再生中に次のページや章へ進んでも、再生を続けます。
+* **リーダーを閉じると停止**: リーダーの画面を抜けると、再生を止めて音声を解放します。
+* **区間指定のない SMIL**: `clipBegin`/`clipEnd` のない `<audio>`（ファイル全体の再生）に対応しました。
+  音声ファイルの長さは、ファイルのヘッダーから読みます。
+
+#### 日本語の縦書き
+
+* `vertical-rl` の本を縦書きで表示し、ヘッダーとフッターの間に収めます。
+* 章の先頭（右端）から開き、ページは右から左へ進みます。タップの左右とスワイプの向きも入れ替えます。
+* 再生中は、読み上げている箇所が見えるように自動でスクロールします。
+
+#### 表示と互換性
+
+* **崩れた XHTML**: XML として正しくない本文（閉じていない `<br>` など）は、HTML として読み直して表示します。
+* **本の CSS の範囲**: 本の CSS は本文の中だけに効くよう書き換え、リーダーの画面に影響しないようにしました。
+  CR だけの改行や `@charset` の宣言にも対応しています。
+* **内部リンク**: 目次や注釈など、本の中へのリンクで正しく移動します。
+* **最初に開くページ**: 初めて開く本は、目次の文書を飛ばして本文の最初のページから表示します。
+
+#### ビルドと配布
+
+* **R8**: リリース版は R8（縮小・最適化・難読化）を有効にしてビルドします。
+  Google Play の DEX 最適化の要件（2027年2月から）に対応しています。
+* **スプラッシュ画面とアプリのアイコン**: ベクター画像のスプラッシュ画面と、アダプティブアイコンにしました。
 
 ---
 
-## Libraries and Tools
+## ライブラリとツール
 
-### Front-end (`web/`)
+### フロントエンド（`web/`）
 
-* [Hammer.js][hammer] - MIT (touch gestures)
-* [sprintf.js][sprintf] - unrestricted (string formatting)
+* [Hammer.js][hammer] - MIT（タッチ操作）
+* [sprintf.js][sprintf] - 制限なし（文字列の整形）
 * [cssbeautify.js][cssbeautify] - MIT
-* `panzoom.min.js` - MIT (image zoom)
-* `mini-jquery.js` - jQuery-compatible shim (this project, MIT)
-* `jquery-mobile-shim.js` - jQuery Mobile shim (this project, MIT)
-* `mini-spectrum.js` - color-picker shim (this project, MIT)
+* `panzoom.min.js` - MIT（画像の拡大）
+* `mini-jquery.js` - jQuery 互換の代替（このプロジェクト、MIT）
+* `jquery-mobile-shim.js` - jQuery Mobile の代替（このプロジェクト、MIT）
+* `mini-spectrum.js` - 色選択の代替（このプロジェクト、MIT）
 * [Font Awesome][fontawesome] - OFL
 
-### Backend (`server/`)
+### バックエンド（`server/`）
 
-* JDK 21 [`HttpServer`][jdkserver] - built into the JDK, no runtime dependencies
-* [Maven][maven] + [JUnit 5][junit] (build and tests)
+* JDK 21 の [`HttpServer`][jdkserver] - JDK に組み込み、実行時の依存ライブラリなし
+* [Maven][maven] と [JUnit 5][junit]（ビルドと試験）
 
-### Android (`android/`)
+### Android（`android/`）
 
 * [Capacitor 8][capacitor] - Apache 2.0
-* [androidx.media3 / ExoPlayer][media3] 1.11.0 - audio playback
+* [androidx.media3 / ExoPlayer][media3] 1.11.0 - 音声の再生と MediaSession
+* [Apache Commons Compress][commons_compress] 1.28.0 - Apache 2.0（ZIP をその場で読む）
+* Android の TextToSpeech - 読み上げ
 * [androidx.core:core-splashscreen][core_splashscreen]
 * AndroidX AppCompat / CoordinatorLayout
 
-### Tests (`test/`)
+### 試験（`test/`）
 
-* [Puppeteer][puppeteer] - end-to-end browser tests
-
----
-
-## Documentation
-
-The main source of documentation is the
-[official Web page][webpage] of the project and the comments in the
-source code. Thanks to the modernized structure, the code is split
-into small, focused components (`server/`, `web/`, `android/`, `test/`)
-that are easier to navigate than the original monolithic Cordova tree.
+* [Puppeteer][puppeteer] - ブラウザでのエンドツーエンドの試験
 
 ---
 
-## TODO / Future Work
+## ドキュメント
 
-* Full text search, dictionary/vocabulary building, annotations
-* Downloading documents directly inside the app
-* User-provided fonts
-* OPDS support
-* Better pagination, support for facing FXL pages and parallel texts
-* MediaSessionService-based lock screen / media notification controls
-  (playback already continues in background)
-* Formalized tests for the Android app
-* The reader engine still carries legacy quirks (monkey-patching of
-  injected XHTML) that a future `<iframe>`-based renderer would remove
+主なドキュメントは、プロジェクトの[公式 Web ページ][webpage]と、ソースコードのコメントです。
+モダナイズした構成では、コードを小さな部品（`server/`、`web/`、`android/`、`test/`）に分けているので、
+オリジナルの一体型の Cordova のソースより追いやすくなっています。
+`docs/` には設計のメモがあります。
 
 ---
 
-## Supporting and Contributing
+## 今後の課題
 
-We are grateful to the original authors and welcome contributors.
-
-If you are able to contribute code directly, feel free to open a pull
-request. Please make your code consistent with the existing code base
-style and test your code before opening the pull request.
-
-Any contribution adding or altering the JS/native plugin interfaces
-should work for both the browser (HTTP) and Android (Capacitor)
-backends, since the `web/` layer is shared.
-
-If you think you found a bug, please use the
-[GitHub issue tracker](https://github.com/naofum/minstrel/issues)
-to file a bug report.
-
-**Please note that, by opening a pull request, you automatically agree
-to apply the MIT license to the code you contribute.**
+* 全文検索、辞書や単語帳、注釈の書き込み
+* アプリ内での本のダウンロード
+* 利用者が用意したフォントの利用
+* OPDS への対応
+* ページ分割の改善、固定レイアウトの見開きとパラレルテキストへの対応
+* 縦書きのページ分割表示（`reflowable-paginate`）への対応
+* 複数巻に分かれた DAISY と、著作権保護された DAISY への対応
+* Android アプリのテストの整備
+* 読書エンジンには、本文の XHTML を直接書き換える古いやり方が残っています。
+  将来 `<iframe>` を使った描画に変えれば、なくせます。
 
 ---
 
-## Legal Information
+## 支援と貢献
 
-### License
+オリジナルの作者に感謝するとともに、貢献を歓迎します。
 
-**Minstrel** is released under the terms of the MIT License.
-See the [LICENSE](LICENSE) file for details.
+コードで貢献できる場合は、プルリクエストを送ってください。
+既存のコードの書き方に合わせ、プルリクエストの前に動作を確認してください。
 
-### Privacy Policy
+JS とネイティブプラグインの間の仕様を追加・変更する場合は、ブラウザ（HTTP）と Android（Capacitor）の
+両方のバックエンドで動くようにしてください。`web/` の層は共通だからです。
 
-We value your privacy as much as we value ours.
-We do not collect any data about your eBooks, reading preferences,
-or reading statistics.
+不具合を見つけたと思ったら、
+[GitHub の Issue](https://github.com/naofum/minstrel/issues) で報告してください。
 
-* On Android, the app renders eBooks in a WebView and plays audio with
-  the built-in media engine; it does not send data to or receive data
-  from the Internet.
-* On Windows/PC, the app is served by a local `http://127.0.0.1` server
-  for development; it does not contact the network.
+**プルリクエストを送ると、貢献したコードに MIT ライセンスを適用することに同意したものとみなされます。**
 
-### Font Licenses
+---
+
+## 法的な情報
+
+### ライセンス
+
+**Minstrel** は MIT ライセンスで公開しています。
+詳しくは [LICENSE](LICENSE) を見てください。
+
+### プライバシーポリシー
+
+私たちは、自分たちのプライバシーと同じように、利用者のプライバシーを大切にします。
+電子書籍、読書の設定、読書の統計について、いかなるデータも集めません。
+
+* Android では、電子書籍を WebView で表示し、音声を組み込みの再生エンジンで、
+  読み上げを端末の音声合成で再生します。インターネットとデータを送受信しません。
+* Windows/PC では、開発用にローカルの `http://127.0.0.1` のサーバーからアプリを配信します。
+  ネットワークには接続しません。
+
+### フォントのライセンス
+
+ライセンスの文面は、英語の原文のまま掲載します。
 
 #### Amaranth
 
@@ -343,30 +408,29 @@ Copyright © 2011, Cyreal (www.cyreal.org), with Reserved Font Name "Volkhov". T
 Web: [http://scripts.sil.org/OFL][sil_ofl_fonts]
 
 
-### Trademarks
+### 商標
 
-`EPUB` is a registered trademark of the International Digital Publishing Forum (IDPF).
+`EPUB` は International Digital Publishing Forum（IDPF）の登録商標です。
 
 Web: [http://idpf.org/][epub]
 
 ---
 
-## Acknowledgments
+## 謝辞
 
-We express our deep gratitude to the original author **Alberto Pettarin**
-and **ReadBeyond** for creating Minstrel and releasing it as FLOSS.
-This modernized edition is built directly on their work and would not
-exist without them.
+Minstrel を作り、自由ソフトウェアとして公開してくれたオリジナルの作者 **Alberto Pettarin** と
+**ReadBeyond** に深く感謝します。このモダナイズ版は彼らの仕事の上に成り立っており、
+それなしには存在しませんでした。
 
-Additional thanks from the original project:
+オリジナルのプロジェクトからの謝辞:
 
-* Antonio Tombolini and the technical staff of Simplicissimus Book Farm provided many useful comments.
-* Marta D'Asaro designed the icon.
-* Iacopo Balocco suggested embedding the OpenDyslexic font.
-* Carlo Fantozzi and Nicola Zago suggested several UI enhancements.
-* Several users of the SBF forum provided precious feedback.
-* Marco Iannacone suggested embedding the TestMe font.
-* Fabrizio Venerandi inspired the EPUB reader options for dealing with non linear spine items.
+* Antonio Tombolini と Simplicissimus Book Farm の技術スタッフから、多くの有益な意見をいただきました。
+* Marta D'Asaro がアイコンをデザインしました。
+* Iacopo Balocco が OpenDyslexic フォントの収録を提案しました。
+* Carlo Fantozzi と Nicola Zago が、画面の改善をいくつも提案しました。
+* SBF フォーラムの多くの利用者から、貴重な意見をいただきました。
+* Marco Iannacone が TestMe フォントの収録を提案しました。
+* Fabrizio Venerandi が、本文の流れに含まれない項目を扱う EPUB リーダーの設定のきっかけをくれました。
 
 [rb]: http://www.readbeyond.it/
 [ap]: http://www.albertopettarin.it/
@@ -385,5 +449,6 @@ Additional thanks from the original project:
 [junit]: https://junit.org/junit5/
 [capacitor]: https://capacitorjs.com/
 [media3]: https://developer.android.com/media/media3/exoplayer
+[commons_compress]: https://commons.apache.org/compress/
 [core_splashscreen]: https://developer.android.com/develop/ui/views/launch/splash-screen
 [puppeteer]: https://pptr.dev/

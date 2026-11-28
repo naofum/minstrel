@@ -84,6 +84,8 @@ RB.Localization.LocalizedStrings.it = {
     'divHelpContent3p5':  'Striscia verso sinistra/destra per passare al capitolo successivo/precedente. (Default: on. Puoi disabilitare questa funzione nelle Opzioni .)',
     'divHelpContent3p12': 'Tocca il margine bianco sinistro/destro per scorrere il testo in su o in giù. (Default: off. Puoi abilitare questa funzione nelle Opzioni.)',
     'divHelpFooter': '©2013-2015, ReadBeyond, Padova, Italy',
+    'txtAppName': 'Minstrel',
+
     'txtNotice': 'Minstrel',
     'txtImportFrom': 'Importa eBook da',
     'btnScanSingleDirectory': 'CARD/minstrel', // Directory minstrel
