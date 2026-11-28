@@ -808,8 +808,7 @@ RB.Library.importBooks = function() {
         return;
     }
     Capacitor.Plugins.Importer.importDocuments().then(function(result) {
-        var imported = (result && result.imported) ? result.imported : [];
-        RB.Library.onImportDone(imported);
+        RB.Library.onImportDone(result);
     }).catch(function(err) {
         RB.App.message('Import failed: ' + err, RB.App.MessageSeverityEnum.ERROR);
     });
@@ -822,22 +821,35 @@ RB.Library.importFolder = function() {
         return;
     }
     Capacitor.Plugins.Importer.importDirectory().then(function(result) {
-        var imported = (result && result.imported) ? result.imported : [];
-        RB.Library.onImportDone(imported);
+        RB.Library.onImportDone(result);
     }).catch(function(err) {
         RB.App.message('Import failed: ' + err, RB.App.MessageSeverityEnum.ERROR);
     });
 };
 
 // common handling after an import finished
-RB.Library.onImportDone = function(imported) {
+RB.Library.onImportDone = function(result) {
+    var imported = (result && result.imported) ? result.imported : [];
+    var errors   = (result && result.errors)   ? result.errors   : [];
+    // make sure the import destination is scanned
+    if (result && result.directory) {
+        var dirs = RB.Storage.getArray(RB.Storage.Keys.SCAN_DIRECTORIES);
+        if (dirs.indexOf(result.directory) < 0) {
+            dirs.push(result.directory);
+            RB.Storage.setArray(RB.Storage.Keys.SCAN_DIRECTORIES, dirs);
+        }
+    }
+    RB.UI.closeDialog();
     if (imported.length > 0) {
-        RB.UI.closeDialog();
         RB.UI.showNotification('Imported ' + imported.length + ' book(s)');
-        RB.Library.refreshLibraryList(true);
+    } else if (errors.length > 0) {
+        RB.UI.showNotification('Import failed: ' + errors.join(', '));
     } else {
         RB.UI.showNotification(RB.UI.i18n('txtNoItemsFound'));
     }
+    // always rescan: SCAN_DIRECTORIES may be stale/empty and would otherwise
+    // hide newly imported books from the library list
+    RB.Library.refreshLibraryList(true);
 };
 
 // handle "Open with Minstrel" intents from file managers

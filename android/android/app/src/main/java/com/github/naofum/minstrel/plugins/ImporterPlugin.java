@@ -7,9 +7,11 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.util.Log;
 
 import androidx.activity.result.ActivityResult;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -39,6 +41,8 @@ import java.util.List;
  */
 @CapacitorPlugin(name = "Importer")
 public class ImporterPlugin extends Plugin {
+
+    private static final String TAG = "ImporterPlugin";
 
     private static final String[] BOOK_EXTENSIONS = { ".epub", ".cbz", ".abz", ".zip" };
 
@@ -86,47 +90,46 @@ public class ImporterPlugin extends Plugin {
     @ActivityCallback
     public void openDocumentResult(PluginCall call, ActivityResult result) {
         if ((result.getResultCode() != Activity.RESULT_OK) || (result.getData() == null)) {
-            call.resolve(new JSObject());
+            call.resolve(resultForImport(new ArrayList<String>(), new ArrayList<String>()));
             return;
         }
         List<String> imported = new ArrayList<String>();
+        List<String> errors   = new ArrayList<String>();
         Intent data = result.getData();
         if (data.getClipData() != null) {
             for (int i = 0; i < data.getClipData().getItemCount(); i++) {
-                File f = copyUriToLibrary(data.getClipData().getItemAt(i).getUri());
+                File f = copyUriToLibrary(data.getClipData().getItemAt(i).getUri(), errors);
                 if (f != null) {
                     imported.add(f.getName());
                 }
             }
         } else if (data.getData() != null) {
-            File f = copyUriToLibrary(data.getData());
+            File f = copyUriToLibrary(data.getData(), errors);
             if (f != null) {
                 imported.add(f.getName());
             }
         }
-        JSObject ret = new JSObject();
-        ret.put("imported", imported.toArray(new String[0]));
-        call.resolve(ret);
+        call.resolve(resultForImport(imported, errors));
     }
 
     @ActivityCallback
     public void openTreeResult(PluginCall call, ActivityResult result) {
         if ((result.getResultCode() != Activity.RESULT_OK) || (result.getData() == null)) {
-            call.resolve(new JSObject());
+            call.resolve(resultForImport(new ArrayList<String>(), new ArrayList<String>()));
             return;
         }
         Uri treeUri = result.getData().getData();
         List<String> imported = new ArrayList<String>();
+        List<String> errors   = new ArrayList<String>();
         try {
             getContext().getContentResolver().takePersistableUriPermission(
                     treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            collectBooksFromTree(treeUri, imported, 0);
+            collectBooksFromTree(treeUri, imported, errors, 0);
         } catch (Exception e) {
-            // nop
+            Log.w(TAG, "openTreeResult failed: uri=" + treeUri, e);
+            errors.add("tree: " + e.getClass().getSimpleName());
         }
-        JSObject ret = new JSObject();
-        ret.put("imported", imported.toArray(new String[0]));
-        call.resolve(ret);
+        call.resolve(resultForImport(imported, errors));
     }
 
     //--------------------------------------------------------------------------
@@ -139,11 +142,15 @@ public class ImporterPlugin extends Plugin {
         }
         new Thread(new Runnable() {
             public void run() {
-                File f = copyUriToLibrary(uri);
+                List<String> errors = new ArrayList<String>();
+                File f = copyUriToLibrary(uri, errors);
                 JSObject request = new JSObject();
                 request.put("name", (f != null) ? f.getName() : "");
                 if (f != null) {
                     request.put("path", f.getAbsolutePath());
+                }
+                if (!errors.isEmpty()) {
+                    request.put("errors", new JSArray(errors));
                 }
                 pendingOpenRequest = request;
                 notifyListeners("openRequest", request);
@@ -161,6 +168,16 @@ public class ImporterPlugin extends Plugin {
             dir.mkdirs();
         }
         return dir;
+    }
+
+    private JSObject resultForImport(List<String> imported, List<String> errors) {
+        JSObject ret = new JSObject();
+        ret.put("imported", new JSArray(imported));
+        if (!errors.isEmpty()) {
+            ret.put("errors", new JSArray(errors));
+        }
+        ret.put("directory", getLibraryDir().getAbsolutePath());
+        return ret;
     }
 
     private String getDisplayName(Uri uri) {
@@ -189,16 +206,19 @@ public class ImporterPlugin extends Plugin {
         return (last != null) ? last : "book";
     }
 
-    private File copyUriToLibrary(Uri uri) {
+    private File copyUriToLibrary(Uri uri, List<String> errors) {
+        String name = "";
         try {
-            String name = getDisplayName(uri);
+            name = getDisplayName(uri);
             name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
             if (!hasBookExtension(name)) {
+                errors.add(name + ": unsupported-extension");
                 return null;
             }
             File dest = uniqueFile(getLibraryDir(), name);
             InputStream is = getContext().getContentResolver().openInputStream(uri);
             if (is == null) {
+                errors.add(name + ": cannot-open-input-stream");
                 return null;
             }
             OutputStream os = new FileOutputStream(dest);
@@ -212,6 +232,14 @@ public class ImporterPlugin extends Plugin {
             is.close();
             return dest;
         } catch (Exception e) {
+            Log.w(TAG, "copyUriToLibrary failed: uri=" + uri + " name=" + name, e);
+            String kind = "exception";
+            if (e instanceof java.io.FileNotFoundException) {
+                kind = "file-not-found";
+            } else if (e instanceof SecurityException) {
+                kind = "security-denied";
+            }
+            errors.add(name + ": " + kind);
             return null;
         }
     }
@@ -243,7 +271,7 @@ public class ImporterPlugin extends Plugin {
         return f;
     }
 
-    private void collectBooksFromTree(Uri treeUri, List<String> imported, int depth) {
+    private void collectBooksFromTree(Uri treeUri, List<String> imported, List<String> errors, int depth) {
         if (depth > 6) {
             return;
         }
@@ -274,7 +302,7 @@ public class ImporterPlugin extends Plugin {
                     if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                         subdirs.add(docUri);
                     } else if ((name != null) && (hasBookExtension(name))) {
-                        File f = copyUriToLibrary(docUri);
+                        File f = copyUriToLibrary(docUri, errors);
                         if (f != null) {
                             imported.add(f.getName());
                         }
@@ -284,10 +312,10 @@ public class ImporterPlugin extends Plugin {
                 cursor.close();
             }
             for (Uri sub : subdirs) {
-                collectBooksFromTree(sub, imported, depth + 1);
+                collectBooksFromTree(sub, imported, errors, depth + 1);
             }
         } catch (Exception e) {
-            // nop
+            Log.w(TAG, "collectBooksFromTree failed: uri=" + treeUri, e);
         }
     }
 }
