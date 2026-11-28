@@ -777,7 +777,7 @@ RB.EPUBReader.putinExtraFromURL = function(url, from) {
                 element = document.getElementById(s[1]);
             } else {
                 var file_path = RB.App.joinPaths(['file://' + RB.EPUBReader.assetManager.getAbsolutePathTmpDirectory(), s[0]]);
-                var xml       = RB.Utilities.loadXMLFile(file_path);
+                var xml       = RB.Utilities.loadXHTMLFile(file_path);
                 if (xml) {
                     element   = xml.getElementById(s[1]);
                 }
@@ -4137,7 +4137,15 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             
             // read asset and render it
             var assetFullPath  = RB.App.joinPaths([_epubDirectory, _currentRODHref]);
-            var assetXMLObject = RB.Utilities.loadXMLFile(assetFullPath);
+            var assetXMLObject = RB.Utilities.loadXHTMLFile(assetFullPath);
+            if (!assetXMLObject) {
+                // not readable at all: do not leave the spinner running forever
+                if (_options['showSpinner']) {
+                    RB.UI.showSpinner(false);
+                }
+                RB.App.message('The XHTML file of this chapter cannot be read: ' + _currentRODHref, RB.App.MessageSeverityEnum.ERROR);
+                return;
+            }
             this.renderAsset(assetFullPath, assetXMLObject);
         } else {
             // index not found => throw "404" error?
@@ -4284,6 +4292,9 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                             _this.render();
                         };
                         _assetManager.writeToFile(sourcePath, patched, onSuccess, onError);
+                    } else {
+                        // stylesheet not readable: render without it instead of waiting forever
+                        _beingPatchedCSS--;
                     }
                 }
             }(element));

@@ -93,6 +93,45 @@ RB.Utilities.loadXMLFile = function(file_name) {
     return null;
 };
 /**
+    Read the given XHTML file and return its DOM.
+    Content documents that are not well-formed XML (e.g. an unclosed <br>,
+    common in EPUBs converted from HTML) are parsed as HTML instead,
+    as other reading systems do.
+    @param {string} file_name - The path to the XHTML file to be read.
+    @return {object} The DOM of `file_name`, or null if not able to read it.
+*/
+RB.Utilities.loadXHTMLFile = function(file_name) {
+    var dom = RB.Utilities.loadXMLFile(file_name);
+    if ((dom) && (dom.documentElement) && (dom.getElementsByTagName('parsererror').length === 0)) {
+        return dom;
+    }
+    var text = RB.Utilities.loadTextFile(file_name);
+    if (!text) {
+        return null;
+    }
+    try {
+        dom = new DOMParser().parseFromString(text, 'text/html');
+    } catch (e) {
+        return null;
+    }
+    // a parsed HTML document resolves relative URLs against the reader page:
+    // make them absolute against the file, as for a document loaded as XML
+    var base = RB.Utilities.toUrl(file_name);
+    var attributes = [ 'href', 'src' ];
+    for (var a = 0; a < attributes.length; a++) {
+        var elements = dom.querySelectorAll('[' + attributes[a] + ']');
+        for (var i = 0; i < elements.length; i++) {
+            try {
+                var value = elements[i].getAttribute(attributes[a]);
+                elements[i].setAttribute(attributes[a], new URL(value, base).href);
+            } catch (e) {
+                // nop: leave unparsable URLs as they are
+            }
+        }
+    }
+    return dom;
+};
+/**
     Read the given file and return its content as a string.
     @example
     var raw = RB.Utilities.loadTextFile('path/to/file.po')
