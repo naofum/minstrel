@@ -1731,6 +1731,18 @@ RB.Format.EPUB.EPUB.prototype.getROD = function() {
     @param {RB.Format.EPUB.OpenBookAtEnum} meta - Select the asset (XHTML page) at which the book should be opened.
     @return {int} x- The requested ROD index, or `null` if not found.
 */
+/**
+    Query whether the ROD item at the given index is the XHTML nav (TOC) document.
+    @param {int} index - The index of the ROD item.
+    @return {boolean} x- `true` if it is the nav document.
+*/
+RB.Format.EPUB.EPUB.prototype.isNavRODItemIndex = function(index) {
+    var nav = this.getNavFilePath();
+    if ((!nav) || (!this.epub_rod) || (!this.epub_rod.rod[index])) {
+        return false;
+    }
+    return (RB.Utilities.normalizePath(this.epub_rod.rod[index].text_src) === RB.Utilities.normalizePath(nav));
+};
 RB.Format.EPUB.EPUB.prototype.getOpenBookAtRODItemIndex = function(meta) {
     /*
     if (meta === RB.Format.EPUB.OpenBookAtEnum.EPUB3_LANDMARKS_BODYMATTER) {
@@ -1746,13 +1758,25 @@ RB.Format.EPUB.EPUB.prototype.getOpenBookAtRODItemIndex = function(meta) {
         }
     }
     
-    // return first element in spine with linear=yes 
+    // return first element in spine with linear=yes,
+    // skipping the nav (TOC) document if some content follows it
     if (meta === RB.Format.EPUB.OpenBookAtEnum.EPUB_SPINE_LINEAR) {
         if (this.epub_spine) {
+            var firstLinear = null;
             for (var i = 0; i < this.epub_spine.spine.length; i++) {
-                if (this.epub_spine.spine[i].linear === "yes") {
-                    return i;
+                // linear defaults to "yes" when the attribute is omitted
+                if (this.epub_spine.spine[i].linear !== "no") {
+                    if (firstLinear === null) {
+                        firstLinear = i;
+                    }
+                    if (!this.isNavRODItemIndex(i)) {
+                        return i;
+                    }
                 }
+            }
+            // only the nav document is linear: open it
+            if (firstLinear !== null) {
+                return firstLinear;
             }
         }
     }
