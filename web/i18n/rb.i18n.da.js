@@ -161,6 +161,8 @@ RB.Localization.LocalizedStrings.da = {
     'chkToggleWaitBeforeTurningChapter': 'Hold pause, når lydsporen skifter',
     'chkToggleBackAudio': 'Afspil lyden i baggrunden',
     'chkToggleSmartPlay': 'Autostart lyden',
+
+    'chkToggleTTS': 'Read aloud books without audio (text-to-speech)',
     'chkToggleAnimatedScroll': 'Animeret side scroll',
     'chkTogglePreloadPrevNext': 'Preload lyd til tilstødende kapitler',
     'chkToggleOverrideInitialPage': 'Åbn ved første kapitel med lyd', 

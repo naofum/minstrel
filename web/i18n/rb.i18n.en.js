@@ -161,6 +161,8 @@ RB.Localization.LocalizedStrings.en = {
     'chkToggleWaitBeforeTurningChapter': 'Pause at audio track change',
     'chkToggleBackAudio': 'Play audio in background',
     'chkToggleSmartPlay': 'Auto start audio',
+
+    'chkToggleTTS': 'Read aloud books without audio (text-to-speech)',
     'chkToggleAnimatedScroll': 'Animated page scroll',
     'chkTogglePreloadPrevNext': 'Preload audio for adjacent chapters',
     'chkToggleOverrideInitialPage': 'Open at first chapter with audio',

@@ -507,6 +507,7 @@ RB.Config.defaultValues[RB.Storage.Keys.EPUB_APPLY_HIGHLIGHT]                   
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_HIGHLIGHT_STYLE]                   = '0';
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_BACKGROUND_AUDIO]                  = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SMART_PLAY]                        = false;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_TTS_ENABLED]                       = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_PRELOAD_PREV_NEXT]                 = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SHOW_WARNING_ON_NOT_AUDIOEBOOK]    = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SHOW_FIRST_TIME_POPUP]             = true;

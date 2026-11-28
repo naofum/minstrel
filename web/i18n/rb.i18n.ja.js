@@ -161,6 +161,8 @@ RB.Localization.LocalizedStrings.ja = {
     'chkToggleWaitBeforeTurningChapter': 'オーディオ トラックの変更時に一時停止',
     'chkToggleBackAudio': 'バックグラウンドでオーディオを再生',
     'chkToggleSmartPlay': 'オーディオを自動開始',
+
+    'chkToggleTTS': '音声のない本を読み上げる（音声合成）',
     'chkToggleAnimatedScroll': 'アニメーション ページスクロール',
     'chkTogglePreloadPrevNext': '隣接した章のオーディオを事前ロードする',
     'chkToggleOverrideInitialPage': 'オーディオのある最初の章を開く',

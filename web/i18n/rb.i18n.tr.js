@@ -161,6 +161,8 @@ RB.Localization.LocalizedStrings.tr = {
     'chkToggleWaitBeforeTurningChapter': 'Bölüm değiştirmek için durdurun',
     'chkToggleBackAudio': 'Arkaplanda oku',
     'chkToggleSmartPlay': 'Okumayı otomatik başlat',
+
+    'chkToggleTTS': 'Read aloud books without audio (text-to-speech)',
     'chkToggleAnimatedScroll': 'Hareketli sayfa kaydırma',
     'chkTogglePreloadPrevNext': 'Bitişik bölümler için Preload ses',
     'chkToggleOverrideInitialPage': 'İlk bölümü sesle aç',

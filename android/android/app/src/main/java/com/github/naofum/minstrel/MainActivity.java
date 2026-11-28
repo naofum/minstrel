@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.github.naofum.minstrel.plugins.UnzipperPlugin.class);
         registerPlugin(com.github.naofum.minstrel.plugins.MediaPlugin.class);
         registerPlugin(com.github.naofum.minstrel.plugins.ImporterPlugin.class);
+        registerPlugin(com.github.naofum.minstrel.plugins.TtsPlugin.class);
         super.onCreate(savedInstanceState);
 
         // allow the readers to load extracted files (file://) directly:

@@ -164,6 +164,7 @@ RB.Storage.Keys.EPUB_DOUBLE_TAP_GESTURE                 = 'app_reader_double_tap
 RB.Storage.Keys.EPUB_TWO_FINGERS_TAP_GESTURE            = 'app_reader_two_fingers_gesture_key';
 RB.Storage.Keys.EPUB_BACKGROUND_AUDIO                   = 'app_reader_keep_playing_on_app_paused_key';
 RB.Storage.Keys.EPUB_SMART_PLAY                         = 'app_reader_smart_play_key';
+RB.Storage.Keys.EPUB_TTS_ENABLED                        = 'app_reader_tts_enabled_key';
 RB.Storage.Keys.EPUB_PRELOAD_PREV_NEXT                  = 'app_epub_preload_prev_next_key';
 RB.Storage.Keys.EPUB_SHOW_WARNING_ON_NOT_AUDIOEBOOK     = 'app_reader_show_notice_popup_key';
 RB.Storage.Keys.EPUB_SHOW_FIRST_TIME_POPUP              = 'app_reader_show_ftp_popup_key';

@@ -494,7 +494,7 @@ RB.EPUBReader.toggleTouch = function() {
 
 // detect touch events
 RB.EPUBReader.detectTouchEventOnMO = function(e) {
-    if ((RB.EPUBReader.epubPlayer) && (RB.EPUBReader.epubPlayer.hasMediaOverlays()) && (RB.EPUBReader.drs.getValue('EPUB_TAP_TO_PLAY'))) {
+    if ((RB.EPUBReader.epubPlayer) && (RB.EPUBReader.epubPlayer.hasAudio()) && (RB.EPUBReader.drs.getValue('EPUB_TAP_TO_PLAY'))) {
         // see if the clicked element is a MO fragment
         var element = e.target;
         while (element) {
@@ -1249,6 +1249,7 @@ RB.EPUBReader.unzipCompleted = function() {
     options['initializedCallback']             = RB.EPUBReader.initializationCompleted;
     options['renderedCallback']                = RB.EPUBReader.onAssetRendered;
     options['renderToElementID']               = RB.EPUBReader.UI.divContentColumn;
+    options['ttsEnabled']                      = RB.EPUBReader.ttsEnabled;
     options['customCSSFileName']               = RB.EPUBReader.customCSSFileName;
     options['skipNonLinear']                   = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_NON_LINEAR);
     options['treatNonLinearAsCulDeSac']        = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_TREAT_NON_LINEAR_AS_CUL_DE_SAC);
@@ -1296,11 +1297,14 @@ RB.EPUBReader.initializationCompleted = function() {
     // do we have a parallel:link-class meta in OPF?
     RB.EPUBReader.parallelLinkClass = RB.EPUBReader.epubPlayer.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.PARALLEL_LINK_CLASS, true, true);
 
+    // can be listened to (Media Overlays or TTS)?
+    var hasAudio = RB.EPUBReader.epubPlayer.hasAudio();
+    
     // set footer
-    RB.EPUBReader.footer.initialize(hasMO, RB.EPUBReader.showSlider, RB.EPUBReader.showBottomBar, RB.EPUBReader.showQuickBar);
+    RB.EPUBReader.footer.initialize(hasAudio, RB.EPUBReader.showSlider, RB.EPUBReader.showBottomBar, RB.EPUBReader.showQuickBar);
     
     // set playback volume and speed
-    if (hasMO) {
+    if (hasAudio) {
         RB.EPUBReader.epubPlayer.setVolume(        RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_VOLUME'));
         RB.EPUBReader.epubPlayer.setPlaybackSpeed( RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED') );
         RB.EPUBReader.epubPlayer.setApplyHighlight(RB.EPUBReader.drs.getValue('EPUB_APPLY_HIGHLIGHT'));
@@ -1643,6 +1647,7 @@ RB.EPUBReader.loadVariables = function() {
     RB.EPUBReader.enableReadBeyondHacks          = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ENABLE_READBEYOND_HACKS);
     RB.EPUBReader.showFirstTimePopup             = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SHOW_FIRST_TIME_POPUP);
     RB.EPUBReader.autoStartAudio                 = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SMART_PLAY);
+    RB.EPUBReader.ttsEnabled                     = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_TTS_ENABLED);
     RB.EPUBReader.addLinkExtra                   = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ADD_LINK_EXTRA);
     RB.EPUBReader.openNoteLinksInBottomPanel     = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ENABLE_FOOTNOTE_LINKS);
     RB.EPUBReader.openParallelLinksInBottomPanel = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ENABLE_TRANSLATION_LINKS);
@@ -3681,6 +3686,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
 
     var _currentRODMOPrepared           = false;
     var _currentRODMOValid              = false;
+    var _currentRODTTS                  = false; // current asset is read aloud with TTS (no Media Overlays)
     
     var _goToTriggeredByUser            = null;
     
@@ -3805,9 +3811,24 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
     
     this.currentAssetHasAudio = function() {
         if (_currentROD) {
-            return _currentROD['valid_mo'];
+            return (_currentROD['valid_mo'] === true) || (_currentRODTTS);
         }
         return false;
+    };
+    
+    // the book can be listened to: Media Overlays, or TTS for the text-only chapters
+    this.hasAudio = function() {
+        return (_epubData.hasMediaOverlays()) || (_options['ttsEnabled'] === true);
+    };
+    
+    this.isCurrentAssetTTS = function() {
+        return _currentRODTTS;
+    };
+    
+    // language of the book (dc:language), for the TTS voice
+    this.getBookLanguage = function() {
+        var lang = _epubData.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.DC_LANGUAGE, true, true);
+        return (lang) ? ('' + lang).trim() : '';
     };
     
     this.getMediaDuration = function() {
@@ -4079,7 +4100,11 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             } else {
                 // different ROD => stop current MO...
                 
-                _MORender.stop();
+                if (_currentRODTTS) {
+                    _MORender.destroy();
+                } else {
+                    _MORender.stop();
+                }
                 _MORender = null;
                 
                 // and proceed loading the new ROD (see below)
@@ -4101,6 +4126,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         _renderWhenAllCSSArePatched = false;
         _currentRODMOPrepared       = false;
         _currentRODMOValid          = false;
+        _currentRODTTS              = false;
         
         // set current position
         var index = _epubData.getROD().getRODIndexByHref(assetHref);
@@ -4505,8 +4531,21 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                 _renderSource = '';
                 _renderWhenAllCSSArePatched = false;
 
-                // prepare MO but do not start it
-                if ((_currentRODMOValid) && (_MORender)) {
+                // no Media Overlays: read the text aloud with TTS
+                _currentRODTTS = false;
+                if ((!_currentRODMOValid) && (_options['ttsEnabled']) && (this.getCurrentAssetRenditionLayout() !== 'pre-paginated')) {
+                    var ttsFragments = RB.EPUBReader.TTSText.prepare(RB.UI.getElement(id)[0]);
+                    if (ttsFragments.length > 0) {
+                        if (_MORender) {
+                            _MORender.destroy();
+                        }
+                        _MORender = new RB.EPUBReader.TTSRenderer(ttsFragments, this.getBookLanguage(), _options);
+                        _currentRODTTS = true;
+                    }
+                }
+                
+                // prepare MO (or TTS) but do not start it
+                if (((_currentRODMOValid) || (_currentRODTTS)) && (_MORender)) {
                     _MORender.setVolume(_volume);
                     _MORender.setPlaybackSpeed(_playbackSpeed);
                     _MORender.setApplyHighlight(_applyHighlight);

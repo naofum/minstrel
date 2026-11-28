@@ -128,6 +128,7 @@ RB.EPUBSettings.createManagers = function() {
         ['EPUB_WAIT_BEFORE_TURNING_CHAPTER',        'chkToggleWaitBeforeTurningChapter',        null],
         ['EPUB_BACKGROUND_AUDIO',                   'chkToggleBackAudio',                       null],
         ['EPUB_SMART_PLAY',                         'chkToggleSmartPlay',                       null],
+        ['EPUB_TTS_ENABLED',                        'chkToggleTTS',                             null],
         ['EPUB_ANIMATED_SCROLL',                    'chkToggleAnimatedScroll',                  null],
         ['EPUB_PRELOAD_PREV_NEXT',                  'chkTogglePreloadPrevNext',                 null],
         ['EPUB_SHOW_WARNING_ON_NOT_AUDIOEBOOK',     'chkToggleShowNoticePopup',                 null],
