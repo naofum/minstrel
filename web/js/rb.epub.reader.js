@@ -524,6 +524,26 @@ RB.EPUBReader.detectTouchEventOnElement = function(e, arr) {
     }
     return null;
 };
+// path inside the EPUB (e.g. "OEBPS/chapter1.html#p1") of a link that was
+// resolved against the extracted files, or null if it points elsewhere
+RB.EPUBReader.getPathInsideEPUB = function(href) {
+    var dir = RB.EPUBReader.assetManager.getAbsolutePathTmpDirectory();
+    // documents are loaded through the Capacitor local server
+    // (https://localhost/_capacitor_file_/...); file:// is the legacy form
+    var prefixes = [ window.location.origin + RB.Utilities.toUrl(dir), 'file://' + dir ];
+    for (var i = 0; i < prefixes.length; i++) {
+        var relative = RB.App.removePathPrefix(href, prefixes[i]);
+        if (relative) {
+            try {
+                // resolved URLs are percent-encoded (e.g. Japanese file names)
+                return decodeURIComponent(relative);
+            } catch (e) {
+                return relative;
+            }
+        }
+    }
+    return null;
+};
 RB.EPUBReader.detectTouchEventOnLink = function(e) {
     // see if the clicked element is a link
     var element = e.target;
@@ -534,8 +554,7 @@ RB.EPUBReader.detectTouchEventOnLink = function(e) {
         if (element_id in RB.EPUBReader.patchedAElements) {
             var href      = RB.EPUBReader.patchedAElements[element_id];
             var outer     = element.outerHTML;
-            var tmp       = 'file://' + RB.EPUBReader.assetManager.getAbsolutePathTmpDirectory();
-            var relative  = RB.App.removePathPrefix(href, tmp);
+            var relative  = RB.EPUBReader.getPathInsideEPUB(href);
         
             // epub note?
             // TODO implement correct parsing
@@ -550,17 +569,18 @@ RB.EPUBReader.detectTouchEventOnLink = function(e) {
                 return { 'kind': 'parallel', 'url': relative, 'from': element_id };
             }
         
+            // inside the EPUB? (checked first: the extracted files are served
+            // from https://localhost/_capacitor_file_/..., so they look absolute)
+            if (relative) {
+                return { 'kind': 'internal', 'url': relative, 'from': element_id };
+            }
+        
             // absolute?
             if ((href.length > 4) && (href.substring(0, 4) === 'http')) {
                 return { 'kind': 'external', 'url': href, 'from': element_id };
             }
             if ((href.length > 3) && (href.substring(0, 3) === 'www')) {
                 return { 'kind': 'external', 'url': 'http://' + href, 'from': element_id };
-            }
-        
-            // relative?
-            if (relative) {
-                return { 'kind': 'internal', 'url': relative, 'from': element_id };
             }
         
             // unknown
