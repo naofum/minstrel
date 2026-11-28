@@ -88,7 +88,7 @@ RB.Localization.LocalizedStrings.tr = {
     'txtImportFrom': 'Dışardan sesli kitap yükle',
     'btnScanSingleDirectory': 'CARD/minstrel', // Minstrel klasörü
     'btnScanEntireCard': 'Tüm içerikler',
-    'btnScanDefaultDirectory': 'INTERNALSD/minstrel',
+    'btnScanDefaultDirectory': 'Rescan library',
     'btnChooseOtherDirectory': 'Başka bir dizin seçin',
     'btnCancel': 'Kapat',
     'lstDataFilterPlaceholder': 'Ara...',

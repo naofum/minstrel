@@ -88,7 +88,7 @@ RB.Localization.LocalizedStrings.ja = {
     'txtImportFrom': 'eBooks のインポート元',
     'btnScanSingleDirectory': 'CARD/minstrel', // Only minstrel directory
     'btnScanEntireCard': 'メモリーカード全体',
-    'btnScanDefaultDirectory': 'INTERNALSD/minstrel',
+    'btnScanDefaultDirectory': 'ライブラリを再スキャン',
     'btnChooseOtherDirectory': '別のディレクトリを選択',
     'btnCancel': '閉じる',
     'lstDataFilterPlaceholder': '検索…',

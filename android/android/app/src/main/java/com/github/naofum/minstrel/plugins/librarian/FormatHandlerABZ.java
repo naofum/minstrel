@@ -2,13 +2,13 @@ package com.github.naofum.minstrel.plugins.librarian;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+
+import com.github.naofum.minstrel.plugins.commander.BookZip;
 
 import org.json.JSONObject;
 
@@ -39,36 +39,33 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
         this.setFormatName(ABZ_FORMAT);
     }
 
-    public Publication parseFile(File file) {
-        Publication p = super.parseFile(file);
+    public Publication parseFile(BookZip zip, String path, String name, long size, long lastModified) {
+        Publication p = this.newPublication(path, name, size, lastModified);
 
         Format format = new Format(ABZ_FORMAT);
 
         try {
-            ZipFile zipFile = new ZipFile(file, ZipFile.OPEN_READ);
-            Enumeration<? extends ZipEntry> zipFileEntries = zipFile.entries();
             boolean foundMetadataFile   = false;
             boolean foundCover          = false;
             boolean foundPlaylist       = false;
             String zeCover              = null;
             String zePlaylist           = null;
             List<String> assets         = new ArrayList<String>();
-            while (zipFileEntries.hasMoreElements()) {
-                ZipEntry ze = zipFileEntries.nextElement();
-                String name = ze.getName();
-                String lower = name.toLowerCase();
+            for (ZipArchiveEntry ze : zip.entries()) {
+                String entryName = ze.getName();
+                String lower     = entryName.toLowerCase();
 
                 if (lower.endsWith(ABZ_DEFAULT_COVER_JPG) || lower.endsWith(ABZ_DEFAULT_COVER_PNG)) {
-                    zeCover = name;
+                    zeCover = entryName;
                 } else if (lower.endsWith(ABZ_EXTENSION_PLAYLIST)) {
-                    zePlaylist = name;
+                    zePlaylist = entryName;
                 } else if (this.fileHasAllowedExtension(lower, ABZ_AUDIO_EXTENSIONS)) {
                     p.isValid(true);
-                    assets.add(name);
+                    assets.add(entryName);
                 } else if (lower.endsWith(ABZ_FILE_METADATA)) {
                     p.isValid(true);
                     foundMetadataFile = true;
-                    if (this.parseMetadataFile(zipFile, ze, format)) {
+                    if (this.parseMetadataFile(zip, ze, format)) {
                         if (format.getMetadatum("internalPathPlaylist") != null) {
                             foundPlaylist = true;
                         }
@@ -78,7 +75,6 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
                     }
                 }
             }
-            zipFile.close();
 
             // set cover
             if ((!foundCover) && (zeCover != null)) {
@@ -101,12 +97,12 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
         p.addFormat(format);
 
         // extract cover
-        super.extractCover(file, format, p.getID());
+        super.extractCover(zip, format, p.getID());
 
         return p;
     }
 
-    public String customAction(String path, JSONObject parameters) {
+    public String customAction(BookZip zip, JSONObject parameters) {
         if (parameters != null) {
             String command = parameters.optString("command", null);
             if (command != null) {
@@ -114,9 +110,9 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
                     String playlistEntry  = parameters.optString("internalPathPlaylist", null);
                     List<ZipAsset> assets = new ArrayList<ZipAsset>();
                     if ((playlistEntry == null) || (playlistEntry.equals(""))) {
-                        assets = this.getSortedListOfAssets(path, ABZ_AUDIO_EXTENSIONS);
+                        assets = this.getSortedListOfAssets(zip, ABZ_AUDIO_EXTENSIONS);
                     } else {
-                        assets = this.parseM3UPlaylistEntry(path, playlistEntry);
+                        assets = this.parseM3UPlaylistEntry(zip, playlistEntry);
                     }
                     return LibrarianPlugin.stringify(assets, "assets");
                 }
@@ -125,12 +121,11 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
         return "";
     }
 
-    private List<ZipAsset> parseM3UPlaylistEntry(String path, String playlistEntry) {
+    private List<ZipAsset> parseM3UPlaylistEntry(BookZip zip, String playlistEntry) {
         List<ZipAsset> assets = new ArrayList<ZipAsset>();
         try {
-            ZipFile zipFile = new ZipFile(new File(path), ZipFile.OPEN_READ);
-            ZipEntry ze     = zipFile.getEntry(playlistEntry);
-            String text     = this.getZipEntryText(zipFile, ze);
+            ZipArchiveEntry ze = zip.getEntry(playlistEntry);
+            String text        = this.getZipEntryText(zip, ze);
             String[] lines  = text.split("\n");
 
             if ((lines.length > 0) && (lines[0].startsWith(ABZ_M3U_HEADER))) {
@@ -159,8 +154,6 @@ public class FormatHandlerABZ extends FormatHandlerAbstractZIP {
                     }
                 }
             }
-
-            zipFile.close();
         } catch (Exception e) {
             // nothing
         }

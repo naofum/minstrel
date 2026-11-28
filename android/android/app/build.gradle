@@ -37,6 +37,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.media3:media3-exoplayer:1.11.0"
     implementation "androidx.media3:media3-session:1.11.0"
+    // ZIP access through a seekable channel, so books in SAF folders are read in place
+    implementation "org.apache.commons:commons-compress:1.28.0"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

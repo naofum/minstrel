@@ -3,20 +3,22 @@ package com.github.naofum.minstrel.plugins.librarian;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
+import com.github.naofum.minstrel.plugins.commander.BookZip;
+
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 import org.json.JSONObject;
 
@@ -33,6 +35,8 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
     public static final Pattern PATTERN_TITLE        = Pattern.compile("title:(.*)");
     // read in chunks of 4 KB
     protected static final int   BUFFER_SIZE          = 4096;
+    // text entries (metadata, playlists) larger than this are ignored
+    protected static final int   MAX_TEXT_ENTRY_SIZE  = 4 * 1024 * 1024;
 
     protected String thumbnailDirectoryPath;
     protected int    thumbnailWidth;
@@ -64,36 +68,46 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
         return fileHasAllowedExtension(lowercasedFilename, this.allowedLowercasedExtensions);
     }
 
-    public Publication parseFile(File file) {
+    // fields common to all formats; the id is derived from the path (file path or document URI)
+    protected Publication newPublication(String path, String name, long size, long lastModified) {
         Publication p = new Publication();
-        String name   = file.getName();
-        String ap     = file.getAbsolutePath();
-        String id     = Integer.toHexString(ap.hashCode());
-        p.setAbsolutePath(ap);
+        p.setAbsolutePath(path);
         p.setRelativePath(name);
-        p.setID(id);
-        p.setSize(file.length());
+        p.setID(Integer.toHexString(path.hashCode()));
+        p.setSize(size);
+        p.setLastModified(lastModified);
         p.setTitle("File " + name);
         return p;
     }
 
-    public String customAction(String path, JSONObject parameters) {
+    public String customAction(BookZip zip, JSONObject parameters) {
         return "";
     }
 
-    // get the content of a given ZipEntry as a string
-    protected String getZipEntryText(ZipFile zipFile, ZipEntry ze) {
-        String toReturn = "";
-        try {
-            BufferedInputStream is = new BufferedInputStream(zipFile.getInputStream(ze));
-            byte[] bytes = new byte[(int)(ze.getSize())];
-            is.read(bytes, 0, bytes.length);
-            is.close();
-            toReturn = new String(bytes);
-        } catch (Exception e) {
-            // nothing
+    // get the content of a given entry as a string
+    protected String getZipEntryText(BookZip zip, ZipArchiveEntry ze) {
+        if ((ze == null) || (ze.getSize() > MAX_TEXT_ENTRY_SIZE)) {
+            return "";
         }
-        return toReturn;
+        try {
+            InputStream is = zip.getInputStream(ze);
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[BUFFER_SIZE];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    if (out.size() > MAX_TEXT_ENTRY_SIZE) {
+                        return "";
+                    }
+                }
+                return out.toString("UTF-8");
+            } finally {
+                is.close();
+            }
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     protected boolean fileHasAllowedExtension(String lower, String[] array) {
@@ -105,29 +119,20 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
         return false;
     }
 
-    protected List<ZipAsset> getSortedListOfAssets(String path, String[] allowedExtensions) {
+    protected List<ZipAsset> getSortedListOfAssets(BookZip zip, String[] allowedExtensions) {
         List<ZipAsset> assets = new ArrayList<ZipAsset>();
-        try {
-            ZipFile zipFile = new ZipFile(new File(path), ZipFile.OPEN_READ);
-            Enumeration<? extends ZipEntry> zipFileEntries = zipFile.entries();
-            while (zipFileEntries.hasMoreElements()) {
-                ZipEntry ze   = zipFileEntries.nextElement();
-                String   name = ze.getName();
-                String   lower = name.toLowerCase();
-                if (this.fileHasAllowedExtension(lower, allowedExtensions)) {
-                    assets.add(new ZipAsset(name, null));
-                }
+        for (ZipArchiveEntry ze : zip.entries()) {
+            String name = ze.getName();
+            if (this.fileHasAllowedExtension(name.toLowerCase(), allowedExtensions)) {
+                assets.add(new ZipAsset(name, null));
             }
-            zipFile.close();
-            Collections.sort(assets);
-        } catch (Exception e) {
-            // nop
         }
+        Collections.sort(assets);
         return assets;
     }
 
     // create a thumbnail image from the given cover image
-    protected void extractCover(File f, Format format, String publicationID) {
+    protected void extractCover(BookZip zip, Format format, String publicationID) {
         String destinationName = publicationID + "." + format.getName() + ".png";
         String entryName       = format.getMetadatum("internalPathCover");
 
@@ -137,18 +142,16 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
         }
 
         try {
-            ZipFile zipFile = new ZipFile(f, ZipFile.OPEN_READ);
-            ZipEntry entry  = zipFile.getEntry(entryName);
+            ZipArchiveEntry entry = zip.getEntry(entryName);
             if (entry == null) {
                 format.addMetadatum("relativePathThumbnail", "");
-                zipFile.close();
                 return;
             }
 
             File destFile          = new File(this.thumbnailDirectoryPath, "orig-" + destinationName);
             String destinationPath = destFile.getAbsolutePath();
 
-            BufferedInputStream is = new BufferedInputStream(zipFile.getInputStream(entry));
+            BufferedInputStream is = new BufferedInputStream(zip.getInputStream(entry));
             int numberOfBytesRead;
             byte data[] = new byte[BUFFER_SIZE];
 
@@ -185,9 +188,6 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
             }
             fis.close();
 
-            // close ZIP
-            zipFile.close();
-
             // delete original cover
             destFile.delete();
 
@@ -197,10 +197,10 @@ public abstract class FormatHandlerAbstractZIP implements FormatHandler {
     }
 
     // parse metadata file in "key: value" lines format
-    protected boolean parseMetadataFile(ZipFile zipFile, ZipEntry ze, Format format) {
+    protected boolean parseMetadataFile(BookZip zip, ZipArchiveEntry ze, Format format) {
         try {
             String   name     = ze.getName();
-            String   metadata = getZipEntryText(zipFile, ze);
+            String   metadata = getZipEntryText(zip, ze);
             Matcher  matcher;
 
             matcher = PATTERN_TITLE.matcher(metadata);

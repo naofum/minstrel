@@ -5,7 +5,11 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import android.net.Uri;
+
+import com.github.naofum.minstrel.plugins.commander.BookZip;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandler;
+import com.github.naofum.minstrel.plugins.librarian.SafScanner;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerABZ;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerCBZ;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerEPUB;
@@ -57,6 +61,9 @@ public class LibrarianPlugin extends Plugin {
         String thumbnailDirectory = parameters.optString("thumbnailDirectory", "");
         int thumbnailHeight = parameters.optInt("thumbnailHeight", 400);
         int thumbnailWidth = parameters.optInt("thumbnailWidth", 300);
+        // known items from the previous scan: absolutePath -> {size, lastModified, mainFormat, thumbnail}
+        JSONObject cache = parameters.optJSONObject("cache");
+        List<String> reused = new ArrayList<String>();
 
         if (mode.equals("createThumbnailDirectory")) {
             ensureThumbnailDirectoryExist(thumbnailDirectory, false);
@@ -83,38 +90,68 @@ public class LibrarianPlugin extends Plugin {
             }
 
             if (mode.equals("full")) {
+                // one handler per loaded format
+                List<String> handlerFormats = new ArrayList<String>();
+                List<FormatHandler> handlers = new ArrayList<FormatHandler>();
+                if (formats != null) {
+                    Iterator<String> iter = formats.keys();
+                    while (iter.hasNext()) {
+                        String f = iter.next();
+                        String[] extensions = JSONArrayToStringArray(formats.optJSONArray(f));
+                        FormatHandler fh = getFormatHandler(f);
+                        if ((fh != null) && (extensions != null)) {
+                            fh.addAllowedLowercasedExtensions(extensions);
+                            fh.setThumbnailInfo(thumbnailDirectory, thumbnailWidth, thumbnailHeight);
+                            handlerFormats.add(f);
+                            handlers.add(fh);
+                        }
+                    }
+                }
+
+                // directories on the file system (e.g. the app library directory)
                 String[] scanPaths = paths != null ? JSONArrayToStringArray(paths) : null;
-                if ((scanPaths != null) && (scanPaths.length > 0)) {
-                    if (formats != null) {
-                        Iterator<String> iter = formats.keys();
-                        while (iter.hasNext()) {
-                            String f = iter.next();
-                            JSONArray extensions = formats.optJSONArray(f);
-                            String[] extensions2 = JSONArrayToStringArray(extensions);
-                            FormatHandler fh = getFormatHandler(f);
-                            if (fh != null) {
-                                fh.addAllowedLowercasedExtensions(extensions2);
-                                fh.setThumbnailInfo(thumbnailDirectory, thumbnailWidth, thumbnailHeight);
-                                for (String sp : scanPaths) {
-                                    File dir = new File(sp);
-                                    if (dir.isDirectory()) {
-                                        discoverPublications(dir, fh, publications, recursive, ignoreHidden);
-                                    }
-                                }
+                if (scanPaths != null) {
+                    for (int i = 0; i < handlers.size(); i++) {
+                        for (String sp : scanPaths) {
+                            File dir = new File(sp);
+                            if (dir.isDirectory()) {
+                                discoverPublications(dir, handlerFormats.get(i), handlers.get(i), publications, recursive, ignoreHidden, cache, reused);
                             }
                         }
+                    }
+                }
+
+                // folders registered through SAF: read the books in place
+                if (parameters.optBoolean("includeFolders", false)) {
+                    SafScanner scanner = new SafScanner(getContext(), handlerFormats, handlers, ignoreHidden, cache, publications, reused);
+                    for (Uri treeUri : SafScanner.getRegisteredFolders(getContext())) {
+                        scanner.scanTree(treeUri);
                     }
                 }
             }
 
             finalizePublications(publications, thumbnailDirectory);
-            return stringify(publications, "publications");
+            String json = stringify(publications, "publications");
+            if (mode.equals("full")) {
+                // unchanged files: the caller reuses its stored item
+                try {
+                    JSONObject obj = new JSONObject(json);
+                    obj.put("reused", new JSONArray(reused));
+                    json = obj.toString();
+                } catch (Exception e) {
+                    // nop
+                }
+            }
+            return json;
         }
 
         if (mode.equals("custom")) {
             FormatHandler fh = getFormatHandler(format);
             if (fh != null) {
-                return fh.customAction(path, parameters);
+                // path is a file path or a SAF document URI, read in place
+                try (BookZip zip = BookZip.open(getContext(), path)) {
+                    return fh.customAction(zip, parameters);
+                }
             }
             return "";
         }
@@ -122,7 +159,7 @@ public class LibrarianPlugin extends Plugin {
         return "";
     }
 
-    private void discoverPublications(File dir, FormatHandler fh, List<Publication> acc, boolean recursive, boolean ignoreHidden) {
+    private void discoverPublications(File dir, String format, FormatHandler fh, List<Publication> acc, boolean recursive, boolean ignoreHidden, JSONObject cache, List<String> reused) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
@@ -133,18 +170,53 @@ public class LibrarianPlugin extends Plugin {
             }
             if (child.isDirectory()) {
                 if (recursive) {
-                    discoverPublications(child, fh, acc, recursive, ignoreHidden);
+                    discoverPublications(child, format, fh, acc, recursive, ignoreHidden, cache, reused);
                 }
             } else if (fh.isParsable(child.getName().toLowerCase())) {
-                discoverSingleFile(child, fh, acc);
+                if (isUnchanged(child, format, cache)) {
+                    reused.add(child.getAbsolutePath());
+                } else {
+                    discoverSingleFile(child, fh, acc);
+                }
             }
         }
     }
 
+    // true if the file has the same size and modification time as in the
+    // previous scan and its thumbnail (if any) still exists => no need to re-parse it
+    private boolean isUnchanged(File f, String format, JSONObject cache) {
+        if (cache == null) {
+            return false;
+        }
+        JSONObject known = cache.optJSONObject(f.getAbsolutePath());
+        if (known == null) {
+            return false;
+        }
+        long lastModified = known.optLong("lastModified", 0);
+        if ((lastModified == 0) || (lastModified != f.lastModified())) {
+            return false;
+        }
+        if (known.optLong("size", -1) != f.length()) {
+            return false;
+        }
+        if (!format.equals(known.optString("mainFormat", ""))) {
+            return false;
+        }
+        String thumbnail = known.optString("thumbnail", "");
+        if ((!thumbnail.isEmpty()) && (!new File(thumbnail).isFile())) {
+            return false;
+        }
+        return true;
+    }
+
     private void discoverSingleFile(File f, FormatHandler fh, List<Publication> publications) {
-        Publication p = fh.parseFile(f);
-        if (p.isValid()) {
-            publications.add(p);
+        try (BookZip zip = BookZip.open(getContext(), f.getAbsolutePath())) {
+            Publication p = fh.parseFile(zip, f.getAbsolutePath(), f.getName(), f.length(), f.lastModified());
+            if (p.isValid()) {
+                publications.add(p);
+            }
+        } catch (Exception e) {
+            // not a readable ZIP: skip it
         }
     }
 

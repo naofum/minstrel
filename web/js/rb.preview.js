@@ -352,6 +352,10 @@ RB.Preview.deleteFromLibrary = function() {
 
 // delete from library and delete file
 RB.Preview.deleteFile = function() {
+    if ((RB.Preview.itemPath) && (RB.Preview.itemPath.indexOf('content://') === 0)) {
+        RB.App.message('This book is in a registered folder. Delete it with a file manager, then rescan the library.', RB.App.MessageSeverityEnum.INFO);
+        return;
+    }
     var result = confirm('OK?');
     if (!result) return;
 

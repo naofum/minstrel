@@ -16,6 +16,7 @@ public class Publication implements JSONPrintable {
     String            mainFormat             = "";
     ArrayList<Format> formats                = new ArrayList<Format>();
     long              size                   = 0;
+    long              lastModified           = 0;
     boolean           isSingleFile           = true;
     boolean           isValid                = false;
 
@@ -46,6 +47,9 @@ public class Publication implements JSONPrintable {
     public void setSize(long size) { this.size = size; }
     public long getSize() { return this.size; }
 
+    public void setLastModified(long lastModified) { this.lastModified = lastModified; }
+    public long getLastModified() { return this.lastModified; }
+
     public void isSingleFile(boolean isSingleFile) { this.isSingleFile = isSingleFile; }
     public boolean isSingleFile() { return this.isSingleFile; }
 
@@ -70,6 +74,7 @@ public class Publication implements JSONPrintable {
 
             obj.put("title",                 this.title);
             obj.put("size",                  this.size);
+            obj.put("lastModified",          this.lastModified);
             obj.put("isSingleFile",          this.isSingleFile);
             obj.put("isValid",               this.isValid);
         } catch (Exception e) {

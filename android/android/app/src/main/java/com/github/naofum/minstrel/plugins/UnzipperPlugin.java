@@ -5,6 +5,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.github.naofum.minstrel.plugins.commander.BookZip;
+
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,10 +18,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 @CapacitorPlugin(name = "Unzipper")
 public class UnzipperPlugin extends Plugin {
@@ -42,12 +42,13 @@ public class UnzipperPlugin extends Plugin {
 
         new Thread(new Runnable() {
             public void run() {
-                try {
+                // srcPath is a file path or a SAF document URI, read in place
+                try (BookZip zip = BookZip.open(getContext(), srcPath)) {
                     String result;
                     if (ARGUMENT_MODE_LIST.equals(mode)) {
-                        result = listFile(srcPath);
+                        result = listFile(zip);
                     } else {
-                        result = unzipFile(srcPath, dstPath, mode, parameters);
+                        result = unzipFile(zip, dstPath, mode, parameters);
                     }
                     JSObject ret = new JSObject();
                     ret.put("value", result);
@@ -59,57 +60,48 @@ public class UnzipperPlugin extends Plugin {
         }).start();
     }
 
-    private String listFile(String inputZip) throws Exception {
+    private String listFile(BookZip zip) throws Exception {
         List<String> acc = new ArrayList<String>();
-        ZipFile zipFile = new ZipFile(new File(inputZip), ZipFile.OPEN_READ);
-        Enumeration<? extends ZipEntry> zipFileEntries = zipFile.entries();
-        while (zipFileEntries.hasMoreElements()) {
-            acc.add(zipFileEntries.nextElement().getName());
+        for (ZipArchiveEntry ze : zip.entries()) {
+            acc.add(ze.getName());
         }
-        zipFile.close();
         Collections.sort(acc);
         return stringify(acc);
     }
 
-    private String unzipFile(String inputZip, String destinationDirectory, String mode, JSONObject parameters) throws Exception {
+    private String unzipFile(BookZip zip, String destinationDirectory, String mode, JSONObject parameters) throws Exception {
         List<String> list        = new ArrayList<String>();
         List<String> decompressed = new ArrayList<String>();
 
-        ZipFile zipFile = new ZipFile(new File(inputZip), ZipFile.OPEN_READ);
         File unzipDestinationDirectory = new File(destinationDirectory);
         unzipDestinationDirectory.mkdirs();
 
         if (ARGUMENT_MODE_ALL.equals(mode)) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                list.add(entries.nextElement().getName());
+            for (ZipArchiveEntry ze : zip.entries()) {
+                list.add(ze.getName());
             }
         }
 
         if (ARGUMENT_MODE_ALL_NON_MEDIA.equals(mode)) {
             String[] excludeExtensions = JSONArrayToStringArray(parameters.optJSONArray("excludeExtensions"));
             if (excludeExtensions != null) {
-                Enumeration<? extends ZipEntry> entries = zipFile.entries();
-                while (entries.hasMoreElements()) {
-                    String name  = entries.nextElement().getName();
+                for (ZipArchiveEntry ze : zip.entries()) {
+                    String name  = ze.getName();
                     String lower = name.toLowerCase();
                     if (!isFile(lower, excludeExtensions)) {
                         list.add(name);
                     }
                 }
             } else {
-                Enumeration<? extends ZipEntry> entries = zipFile.entries();
-                while (entries.hasMoreElements()) {
-                    list.add(entries.nextElement().getName());
+                for (ZipArchiveEntry ze : zip.entries()) {
+                    list.add(ze.getName());
                 }
             }
         }
 
         if (ARGUMENT_MODE_ALL_SMALL.equals(mode)) {
             long maximum_size = parameters.optLong("maximumFileSize", DEFAULT_MAXIMUM_SIZE_FILE);
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry ze = entries.nextElement();
+            for (ZipArchiveEntry ze : zip.entries()) {
                 if (ze.getSize() <= maximum_size) {
                     list.add(ze.getName());
                 }
@@ -120,7 +112,7 @@ public class UnzipperPlugin extends Plugin {
             String[] entries = JSONArrayToStringArray(parameters.optJSONArray("entries"));
             if (entries != null) {
                 for (String entry : entries) {
-                    ZipEntry ze = zipFile.getEntry(entry);
+                    ZipArchiveEntry ze = zip.getEntry(entry);
                     if (ze != null) {
                         list.add(entry);
                     }
@@ -131,9 +123,8 @@ public class UnzipperPlugin extends Plugin {
         if (ARGUMENT_MODE_ALL_STRUCTURE.equals(mode)) {
             String[] extensions = JSONArrayToStringArray(parameters.optJSONArray("extensions"));
             if (extensions != null) {
-                Enumeration<? extends ZipEntry> entries = zipFile.entries();
-                while (entries.hasMoreElements()) {
-                    String name  = entries.nextElement().getName();
+                for (ZipArchiveEntry ze : zip.entries()) {
+                    String name  = ze.getName();
                     String lower = name.toLowerCase();
                     if (isFile(lower, extensions)) {
                         list.add(name);
@@ -144,7 +135,10 @@ public class UnzipperPlugin extends Plugin {
 
         String canonicalDest = unzipDestinationDirectory.getCanonicalPath();
         for (String currentEntry : list) {
-            ZipEntry entry = zipFile.getEntry(currentEntry);
+            ZipArchiveEntry entry = zip.getEntry(currentEntry);
+            if (entry == null) {
+                continue;
+            }
             File destFile  = new File(unzipDestinationDirectory, currentEntry);
             String canonicalPath = destFile.getCanonicalPath();
             if (!canonicalPath.startsWith(canonicalDest)) {
@@ -155,7 +149,7 @@ public class UnzipperPlugin extends Plugin {
             destinationParent.mkdirs();
 
             if (!entry.isDirectory()) {
-                BufferedInputStream is = new BufferedInputStream(zipFile.getInputStream(entry));
+                BufferedInputStream is = new BufferedInputStream(zip.getInputStream(entry));
                 int numberOfBytesRead;
                 byte data[] = new byte[BUFFER_SIZE];
                 FileOutputStream fos      = new FileOutputStream(destFile);
@@ -171,7 +165,6 @@ public class UnzipperPlugin extends Plugin {
             }
         }
 
-        zipFile.close();
         return stringify(decompressed);
     }
 

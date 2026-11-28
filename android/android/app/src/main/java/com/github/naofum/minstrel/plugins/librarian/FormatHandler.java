@@ -1,7 +1,6 @@
 package com.github.naofum.minstrel.plugins.librarian;
 
-import java.io.File;
-import java.util.List;
+import com.github.naofum.minstrel.plugins.commander.BookZip;
 
 import org.json.JSONObject;
 
@@ -16,9 +15,17 @@ public interface FormatHandler {
     /** True iff the given lowercased file name can be parsed. */
     boolean isParsable(String lowercasedFilename);
 
-    /** Parses the given publication file, generating metadata and a thumbnail. */
-    Publication parseFile(File file);
+    /**
+     * Parses the given publication, generating metadata and a thumbnail.
+     *
+     * @param zip          the opened book
+     * @param path         file path or SAF document URI, used as the publication path
+     * @param name         file name
+     * @param size         file size in bytes
+     * @param lastModified modification time in milliseconds
+     */
+    Publication parseFile(BookZip zip, String path, String name, long size, long lastModified);
 
     /** Custom action (e.g. getSortedListOfAssets). */
-    String customAction(String path, JSONObject parameters);
+    String customAction(BookZip zip, JSONObject parameters);
 }

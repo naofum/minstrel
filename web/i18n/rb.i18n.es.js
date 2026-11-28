@@ -88,7 +88,7 @@ RB.Localization.LocalizedStrings.es = {
     'txtImportFrom': 'Importar eBooks de',
     'btnScanSingleDirectory': 'CARD/minstrel', // Sólo el directorio Minstrel
     'btnScanEntireCard': 'Todo el catálogo',
-    'btnScanDefaultDirectory': 'INTERNALSD/minstrel',
+    'btnScanDefaultDirectory': 'Rescan library',
     'btnChooseOtherDirectory': 'Seleccione otro directorio',
     'btnCancel': 'Cerrar',
     'lstDataFilterPlaceholder': 'Buscar...',

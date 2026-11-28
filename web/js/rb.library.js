@@ -324,6 +324,47 @@ RB.Library.initializeUIOnCorrectThread = function() {
 // show dialog to let the user choose the directory
 RB.Library.showScanStorageDialog = function() {
     RB.UI.mobileChangePage(RB.Library.UI.divDialogLoading, 'dialog');
+    RB.Library.showRegisteredFolders();
+};
+
+// list the folders registered through SAF, each with a remove button
+RB.Library.showRegisteredFolders = function() {
+    var container = $('#divRegisteredFolders');
+    container.empty();
+    if (!RB.Library.isNative()) {
+        return;
+    }
+    Capacitor.Plugins.Importer.listFolders().then(function(result) {
+        var folders = (result && result.folders) ? result.folders : [];
+        container.empty();
+        for (var i = 0; i < folders.length; i++) {
+            (function(folder) {
+                var a = $('<a data-role="button" data-icon="delete" data-iconpos="right" data-mini="true"></a>');
+                a.text(folder.name);
+                a.on('click', function() {
+                    RB.Library.removeFolder(folder);
+                });
+                container.append(a);
+            })(folders[i]);
+        }
+        container.trigger('create');
+    }).catch(function(err) {
+        container.empty();
+    });
+};
+
+// unregister a folder and drop its books from the library
+RB.Library.removeFolder = function(folder) {
+    if (!confirm('Remove folder "' + folder.name + '" from the library?')) {
+        return;
+    }
+    Capacitor.Plugins.Importer.removeFolder({ 'uri': folder.uri }).then(function() {
+        RB.UI.closeDialog();
+        RB.UI.showNotification('Removed: ' + folder.name);
+        RB.Library.refreshLibraryList(true);
+    }).catch(function(err) {
+        RB.App.message('Cannot remove the folder: ' + err, RB.App.MessageSeverityEnum.ERROR);
+    });
 };
 
 // refresh the library list 
@@ -380,6 +421,14 @@ RB.Library.scanUserStorage = function() {
         var obj = JSON.parse(message);
         var arr = obj.publications.items;
         
+        // unchanged files were not re-parsed: keep the item from the previous scan
+        var reused = obj.reused || [];
+        for (var j = 0; j < reused.length; j++) {
+            if (previousByPath[reused[j]]) {
+                arr.push(previousByPath[reused[j]]);
+            }
+        }
+        
         // add items to library 
         if (arr.length > 0) { 
             // update item data
@@ -410,6 +459,24 @@ RB.Library.scanUserStorage = function() {
 
     RB.UI.showSpinner(true);
 
+    // items of the previous scan, so that the librarian can skip unchanged files
+    var previousByPath = {};
+    var cache          = {};
+    var previous       = RB.Storage.getDictionary(RB.Storage.Keys.LIBRARY_BOOKS) || {};
+    var previousIDs    = Object.keys(previous);
+    for (var k = 0; k < previousIDs.length; k++) {
+        var p = previous[previousIDs[k]];
+        if ((p) && (p['absolutePath']) && (p['lastModified'])) {
+            previousByPath[p['absolutePath']] = p;
+            cache[p['absolutePath']] = {
+                'size':         p['size'],
+                'lastModified': p['lastModified'],
+                'mainFormat':   p['mainFormat'],
+                'thumbnail':    p['absolutePathThumbnail'] || ''
+            };
+        }
+    }
+
     // invoke librarian in 'full' mode
     var mode = 'full';
     var args = JSON.stringify({
@@ -421,6 +488,8 @@ RB.Library.scanUserStorage = function() {
         'thumbnailWidth':       RB.Config.librarianThumbnailWidth,
         'thumbnailHeight':      RB.Config.librarianThumbnailHeight,
         'formats':              RB.App.getLoadedFormatsWithExtensions(),
+        'cache':                cache,
+        'includeFolders':       true,
     });
     if (RB.App.isAndroid()) {
         Librarian.createEvent(mode, '', args, onSuccess, onError);
@@ -461,8 +530,8 @@ RB.Library.initializationCompleted = function(message) {
         RB.Storage.set(RB.Storage.Keys.IOS_CACHE_DIRECTORY,     RB.App.iOSCacheDirectory);
         RB.Storage.set(RB.Storage.Keys.STORAGE_ROOTS,           RB.App.storageRoots);
 
-        // set scan single directory label
-        RB.UI.setText(RB.Library.UI.btnScanDefaultDirectory, RB.App.getAbsolutePathMainDirectory());
+        // the scan button rescans the library directory and the registered folders
+        RB.UI.setText(RB.Library.UI.btnScanDefaultDirectory, RB.UI.i18n(RB.Library.UI.btnScanDefaultDirectory));
 
         // is this the first time for this version?
         if (RB.Library.runFirstTime) {
@@ -493,9 +562,8 @@ RB.Library.initializationCompleted = function(message) {
                     RB.Library.refreshLibraryList(true);
                 }
             } else {
-                // just refresh
-                RB.UI.showNotification(RB.UI.i18n(RB.Library.UI.txtUpdatingLibraryWarning));
-                RB.Library.refreshLibraryList(true);
+                // show the stored list; the library is rescanned only on request
+                RB.Library.refreshLibraryList(false);
             }
         } else if (RB.Storage.isAppParameterTrue(RB.Storage.Keys.SCAN_DIRECTORIES_CHANGED)) {
             // scan directories changed
@@ -814,14 +882,22 @@ RB.Library.importBooks = function() {
     });
 };
 
-// import a whole folder via the system picker (SAF ACTION_OPEN_DOCUMENT_TREE)
+// register a folder via the system picker (SAF ACTION_OPEN_DOCUMENT_TREE);
+// its books are read in place, not copied
 RB.Library.importFolder = function() {
     if (!RB.Library.isNative()) {
         RB.UI.showNotification(RB.UI.i18n('txtImportFrom'));
         return;
     }
     Capacitor.Plugins.Importer.importDirectory().then(function(result) {
-        RB.Library.onImportDone(result);
+        RB.UI.closeDialog();
+        if (result && result.folder) {
+            // the books are read in place: scan to list them
+            RB.UI.showNotification('Added folder: ' + result.folder.name);
+            RB.Library.refreshLibraryList(true);
+        } else if (result && result.errors && result.errors.length > 0) {
+            RB.UI.showNotification('Cannot add the folder: ' + result.errors.join(', '));
+        }
     }).catch(function(err) {
         RB.App.message('Import failed: ' + err, RB.App.MessageSeverityEnum.ERROR);
     });

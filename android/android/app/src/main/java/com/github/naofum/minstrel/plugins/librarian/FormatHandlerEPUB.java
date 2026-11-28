@@ -5,8 +5,9 @@ import android.util.Xml;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.InputStream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+
+import com.github.naofum.minstrel.plugins.commander.BookZip;
 
 import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
@@ -56,23 +57,22 @@ public class FormatHandlerEPUB extends FormatHandlerAbstractZIP {
         this.setFormatName(EPUB_FORMAT);
     }
 
-    public Publication parseFile(File file) {
-        Publication p                    = super.parseFile(file);
+    public Publication parseFile(BookZip zip, String path, String name, long size, long lastModified) {
+        Publication p                    = this.newPublication(path, name, size, lastModified);
         Format format                    = new Format(EPUB_FORMAT);
         pathThumbnailSourceRelativeToOPF = null;
         coverManifestItemID              = null;
 
-        String OPFPath = this.getOPFPath(file);
+        String OPFPath = this.getOPFPath(zip);
         if (OPFPath != null) {
             try {
-                ZipFile zipFile  = new ZipFile(file, ZipFile.OPEN_READ);
-                ZipEntry OPFEntry = zipFile.getEntry(OPFPath);
+                ZipArchiveEntry OPFEntry = zip.getEntry(OPFPath);
                 if (OPFEntry != null) {
 
                     InputStream is;
 
                     // first pass: parse metadata
-                    is = zipFile.getInputStream(OPFEntry);
+                    is = zip.getInputStream(OPFEntry);
                     parser = Xml.newPullParser();
                     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
                     parser.setInput(is, null);
@@ -81,7 +81,7 @@ public class FormatHandlerEPUB extends FormatHandlerAbstractZIP {
                     is.close();
 
                     // second pass: parse manifest
-                    is = zipFile.getInputStream(OPFEntry);
+                    is = zip.getInputStream(OPFEntry);
                     parser = Xml.newPullParser();
                     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
                     parser.setInput(is, null);
@@ -98,7 +98,6 @@ public class FormatHandlerEPUB extends FormatHandlerAbstractZIP {
                         format.addMetadatum("internalPathCover", tmp.getAbsolutePath().substring(1));
                     }
                 }
-                zipFile.close();
             } catch (Exception e) {
                 // invalidate item, so it will not be added to library
                 p.isValid(false);
@@ -108,18 +107,17 @@ public class FormatHandlerEPUB extends FormatHandlerAbstractZIP {
         p.addFormat(format);
 
         // extract cover
-        super.extractCover(file, format, p.getID());
+        super.extractCover(zip, format, p.getID());
 
         return p;
     }
 
-    private String getOPFPath(File f) {
+    private String getOPFPath(BookZip zip) {
         String ret = null;
         try {
-            ZipFile zipFile = new ZipFile(f, ZipFile.OPEN_READ);
-            ZipEntry containerEntry = zipFile.getEntry(EPUB_CONTAINER_PATH);
+            ZipArchiveEntry containerEntry = zip.getEntry(EPUB_CONTAINER_PATH);
             if (containerEntry != null) {
-                InputStream is = zipFile.getInputStream(containerEntry);
+                InputStream is = zip.getInputStream(containerEntry);
                 parser = Xml.newPullParser();
                 parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
                 parser.setInput(is, null);
@@ -127,7 +125,6 @@ public class FormatHandlerEPUB extends FormatHandlerAbstractZIP {
                 ret = parseContainer();
                 is.close();
             }
-            zipFile.close();
         } catch (Exception e) {
             // nop
         }

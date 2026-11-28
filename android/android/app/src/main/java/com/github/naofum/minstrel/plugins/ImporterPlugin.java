@@ -18,6 +18,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.github.naofum.minstrel.plugins.librarian.SafScanner;
 import com.github.naofum.minstrel.plugins.commander.Storage;
 
 import java.io.File;
@@ -118,18 +119,70 @@ public class ImporterPlugin extends Plugin {
             call.resolve(resultForImport(new ArrayList<String>(), new ArrayList<String>()));
             return;
         }
+        // register the folder: keep a persisted read permission, the books are read in place
         Uri treeUri = result.getData().getData();
-        List<String> imported = new ArrayList<String>();
-        List<String> errors   = new ArrayList<String>();
+        List<String> errors = new ArrayList<String>();
+        JSObject ret = resultForImport(new ArrayList<String>(), errors);
         try {
             getContext().getContentResolver().takePersistableUriPermission(
                     treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            collectBooksFromTree(treeUri, imported, errors, 0);
+            ret.put("folder", folderToJSON(treeUri));
         } catch (Exception e) {
             Log.w(TAG, "openTreeResult failed: uri=" + treeUri, e);
             errors.add("tree: " + e.getClass().getSimpleName());
+            ret.put("errors", new JSArray(errors));
         }
-        call.resolve(resultForImport(imported, errors));
+        call.resolve(ret);
+    }
+
+    //--------------------------------------------------------------------------
+    // registered folders
+    //--------------------------------------------------------------------------
+
+    @PluginMethod
+    public void listFolders(final PluginCall call) {
+        JSArray folders = new JSArray();
+        for (Uri treeUri : SafScanner.getRegisteredFolders(getContext())) {
+            folders.put(folderToJSON(treeUri));
+        }
+        JSObject ret = new JSObject();
+        ret.put("folders", folders);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void removeFolder(final PluginCall call) {
+        String uri = call.getString("uri", "");
+        try {
+            getContext().getContentResolver().releasePersistableUriPermission(
+                    Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            call.resolve();
+        } catch (Exception e) {
+            Log.w(TAG, "removeFolder failed: uri=" + uri, e);
+            call.reject("cannot remove folder: " + e.getMessage());
+        }
+    }
+
+    // {uri, name}: name is a readable label, e.g. "Download/books"
+    private JSObject folderToJSON(Uri treeUri) {
+        JSObject obj = new JSObject();
+        obj.put("uri", treeUri.toString());
+        String label = null;
+        try {
+            String documentId = DocumentsContract.getTreeDocumentId(treeUri);
+            int colon = documentId.indexOf(':');
+            if ((colon >= 0) && (colon < documentId.length() - 1)) {
+                label = documentId.substring(colon + 1);
+            }
+        } catch (Exception e) {
+            // nop
+        }
+        if (label == null) {
+            label = getDisplayName(DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri, DocumentsContract.getTreeDocumentId(treeUri)));
+        }
+        obj.put("name", label);
+        return obj;
     }
 
     //--------------------------------------------------------------------------
@@ -269,53 +322,5 @@ public class ImporterPlugin extends Plugin {
             }
         }
         return f;
-    }
-
-    private void collectBooksFromTree(Uri treeUri, List<String> imported, List<String> errors, int depth) {
-        if (depth > 6) {
-            return;
-        }
-        ContentResolver resolver = getContext().getContentResolver();
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
-        try {
-            Cursor cursor = resolver.query(childrenUri, new String[]{
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE }, null, null, null);
-            if (cursor == null) {
-                return;
-            }
-            List<Uri> subdirs = new ArrayList<Uri>();
-            try {
-                while (cursor.moveToNext()) {
-                    int idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-                    int nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-                    int mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
-                    String id = (idIdx >= 0) ? cursor.getString(idIdx) : null;
-                    String name = (nameIdx >= 0) ? cursor.getString(nameIdx) : null;
-                    String mime = (mimeIdx >= 0) ? cursor.getString(mimeIdx) : null;
-                    if (id == null) {
-                        continue;
-                    }
-                    Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id);
-                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                        subdirs.add(docUri);
-                    } else if ((name != null) && (hasBookExtension(name))) {
-                        File f = copyUriToLibrary(docUri, errors);
-                        if (f != null) {
-                            imported.add(f.getName());
-                        }
-                    }
-                }
-            } finally {
-                cursor.close();
-            }
-            for (Uri sub : subdirs) {
-                collectBooksFromTree(sub, imported, errors, depth + 1);
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "collectBooksFromTree failed: uri=" + treeUri, e);
-        }
     }
 }

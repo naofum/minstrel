@@ -88,7 +88,7 @@ RB.Localization.LocalizedStrings.da = {
     'txtImportFrom': 'Importér eBooks fra',
     'btnScanSingleDirectory': 'CARD/minstrel', // Folder minstrel
     'btnScanEntireCard': 'Hele hukommelseskortet',
-    'btnScanDefaultDirectory': 'INTERNALSD/minstrel',
+    'btnScanDefaultDirectory': 'Rescan library',
     'btnChooseOtherDirectory': 'Vælg en anden mappe',
     'btnCancel': 'Luk',
     'lstDataFilterPlaceholder': 'Søg efter…',
