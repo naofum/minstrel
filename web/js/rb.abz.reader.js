@@ -139,6 +139,11 @@ RB.ABZReader.onBackButton = function() {
         RB.App.saveItemData(RB.ABZReader.itemID, ['structure', RB.Plugins.Format.formatNames.ABZ, 'tracks'], RB.ABZReader.tracks);
     }
     
+    // stop playback and release the native player (after the position has been saved)
+    if (RB.ABZReader.audioPlayer) {
+        RB.ABZReader.audioPlayer.stop();
+    }
+    
     // go back
     RB.UI.onBackButton();
 };

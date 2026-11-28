@@ -594,6 +594,11 @@ RB.EPUBReader.doExit = function() {
     // save reading settings
     RB.EPUBReader.drs.save();
     
+    // stop MO audio and release the native players
+    if (RB.EPUBReader.epubPlayer) {
+        RB.EPUBReader.epubPlayer.destroy();
+    }
+    
     // delete tmp directory
     RB.EPUBReader.assetManager.deleteTmpDirectory();
     
@@ -3705,6 +3710,14 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
     this.stop = function() {
         if (_MORender) {
             _MORender.stop();
+        }
+    };
+    
+    // release the native audio players (stop() only stops the current one)
+    this.destroy = function() {
+        if (_MORender) {
+            _MORender.destroy();
+            _MORender = null;
         }
     };
     
