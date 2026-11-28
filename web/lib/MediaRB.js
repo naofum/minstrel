@@ -129,14 +129,22 @@ var MediaRB = function(src, successCallback, errorCallback, statusCallback, mode
     this._duration = -1;
     this._position = -1;
 
-    MediaRB.onStatus(this.id, MediaRB.MEDIA_STATE, MediaRB.MEDIA_STARTING);
-
     if (RB_NATIVE) {
-        rbMediaRBNativeCreate(this).catch(function(err) {
-            MediaRB.onStatus(this.id, MediaRB.MEDIA_ERROR, { code: MediaErrorRB.MEDIA_ERR_ABORTED });
+        // report STARTING once the duration is known (asynchronously, so that the
+        // caller has stored this object before its status callback runs)
+        var self = this;
+        rbMediaRBNativeCreate(this).then(function(result) {
+            if ((result) && (result.duration > 0)) {
+                self._duration = result.duration;
+            }
+            MediaRB.onStatus(self.id, MediaRB.MEDIA_STATE, MediaRB.MEDIA_STARTING);
+        }).catch(function(err) {
+            MediaRB.onStatus(self.id, MediaRB.MEDIA_ERROR, { code: MediaErrorRB.MEDIA_ERR_ABORTED });
         });
         return;
     }
+
+    MediaRB.onStatus(this.id, MediaRB.MEDIA_STATE, MediaRB.MEDIA_STARTING);
 
     try {
         this.node = createNode(this);

@@ -1,6 +1,7 @@
 package com.github.naofum.minstrel.plugins;
 
 import android.content.ComponentName;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +23,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Media / MediaRB Capacitor plugin backed by a media3 {@link MediaController}
@@ -67,7 +69,8 @@ public class MediaPlugin extends Plugin {
     /** src registered per JS media id (id -> file path/uri). */
     private final Map<String, String> playerSrcs = new HashMap<>();
     /** cached duration (seconds) per id, so non-active ids can answer getDuration. */
-    private final Map<String, Float> durationCache = new HashMap<>();
+    // written by create() on a worker thread, read on the main thread
+    private final Map<String, Float> durationCache = new ConcurrentHashMap<>();
 
     /** the id currently loaded into the single ExoPlayer, or null. */
     private String activeId = null;
@@ -99,7 +102,39 @@ public class MediaPlugin extends Plugin {
         final String id  = call.getString("id", "");
         final String src = stripFileProtocol(call.getString("src", ""));
         playerSrcs.put(id, src);
-        call.resolve();
+        // only the active track is loaded into the player, so read the duration from
+        // the file header now: e.g. EPUB Media Overlays whose <audio> has no clipEnd
+        // need the length of every file before playback starts
+        new Thread(() -> {
+            float duration = readDuration(src);
+            if (duration > 0) {
+                durationCache.put(id, duration);
+            }
+            JSObject ret = new JSObject();
+            ret.put("duration", duration);
+            call.resolve(ret);
+        }).start();
+    }
+
+    // duration in seconds of a local audio file, or -1 if unknown
+    private float readDuration(String src) {
+        if ((src == null) || src.isEmpty() || src.startsWith("http://") || src.startsWith("https://")) {
+            return -1;
+        }
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(src);
+            String ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return (ms != null) ? Long.parseLong(ms) / 1000.0f : -1;
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception e) {
+                // nop
+            }
+        }
     }
 
     @PluginMethod
