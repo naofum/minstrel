@@ -6,6 +6,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.github.naofum.minstrel.plugins.commander.BookZip;
+import com.github.naofum.minstrel.plugins.librarian.DaisyBook;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 
@@ -29,6 +30,8 @@ public class UnzipperPlugin extends Plugin {
     public static final String ARGUMENT_MODE_ALL_STRUCTURE = "allStructure";
     public static final String ARGUMENT_MODE_LIST          = "list";
     public static final String ARGUMENT_MODE_SELECTED      = "selected";
+    // DAISY book: extract the non-audio files and write an EPUB 3 structure next to them
+    public static final String ARGUMENT_MODE_DAISY         = "daisy";
 
     public static final long DEFAULT_MAXIMUM_SIZE_FILE = 4194304;
     public static final int  BUFFER_SIZE               = 64 * 1024;
@@ -47,6 +50,13 @@ public class UnzipperPlugin extends Plugin {
                     String result;
                     if (ARGUMENT_MODE_LIST.equals(mode)) {
                         result = listFile(zip);
+                    } else if (ARGUMENT_MODE_DAISY.equals(mode)) {
+                        result = unzipFile(zip, dstPath, ARGUMENT_MODE_ALL_NON_MEDIA, parameters);
+                        DaisyBook book = DaisyBook.detect(zip);
+                        if (book == null) {
+                            throw new Exception("not a DAISY book");
+                        }
+                        book.convert(new File(dstPath));
                     } else {
                         result = unzipFile(zip, dstPath, mode, parameters);
                     }

@@ -12,6 +12,7 @@ import com.github.naofum.minstrel.plugins.librarian.FormatHandler;
 import com.github.naofum.minstrel.plugins.librarian.SafScanner;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerABZ;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerCBZ;
+import com.github.naofum.minstrel.plugins.librarian.FormatHandlerDAISY;
 import com.github.naofum.minstrel.plugins.librarian.FormatHandlerEPUB;
 import com.github.naofum.minstrel.plugins.librarian.JSONPrintable;
 import com.github.naofum.minstrel.plugins.librarian.Publication;
@@ -30,6 +31,7 @@ public class LibrarianPlugin extends Plugin {
     public static final String FORMAT_EPUB = "epub";
     public static final String FORMAT_ABZ  = "abz";
     public static final String FORMAT_CBZ  = "cbz";
+    public static final String FORMAT_DAISY = "daisy";
 
     @PluginMethod
     public void librarian(final PluginCall call) {
@@ -252,6 +254,9 @@ public class LibrarianPlugin extends Plugin {
         }
         if (FORMAT_EPUB.equals(format)) {
             return new FormatHandlerEPUB();
+        }
+        if (FORMAT_DAISY.equals(format)) {
+            return new FormatHandlerDAISY();
         }
         return null;
     }

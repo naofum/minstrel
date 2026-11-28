@@ -85,11 +85,12 @@ RB.Plugins.Format                                   = {};
 RB.Plugins.Format.formatNames                       = { 'ABZ':  'abz',
                                                         'CBZ':  'cbz',
                                                         'EPUB': 'epub',
+                                                        'DAISY': 'daisy',
                                                         'E0':   'ezero' };
 
 RB.Plugins.Reader                                   = {};
-RB.Plugins.availablePlugins                         = [ 'abz', 'cbz', 'epub' ];   // , 'ezero'
-RB.Plugins.Format.availablePlugins                  = [ 'abz', 'cbz', 'epub' ];   // , 'ezero'
+RB.Plugins.availablePlugins                         = [ 'abz', 'cbz', 'epub', 'daisy' ];   // , 'ezero'
+RB.Plugins.Format.availablePlugins                  = [ 'abz', 'cbz', 'epub', 'daisy' ];   // , 'ezero'
 
 RB.Plugins.abz                                      = {};
 RB.Plugins.abz.stockThumbnail                       = 'img/stock_abz.png';
@@ -125,6 +126,19 @@ RB.Plugins.epub.availableViewerDescriptions         = ['EPUB (ReadBeyond)', 'ABZ
 RB.Plugins.epub.enabledViewerFilePaths              = ['epub.reader.html'];
 RB.Plugins.epub.defaultViewerFilePath               = 'epub.reader.html';
 RB.Plugins.epub.previewerFilePath                   = 'preview.html';
+
+// DAISY 2.02 / DAISY 3 talking books in a ZIP: converted to EPUB 3 when opened
+// (see DaisyBook.java) and read with the EPUB reader
+RB.Plugins.daisy                                    = {};
+RB.Plugins.daisy.stockThumbnail                     = 'img/stock_daisy.png';
+RB.Plugins.daisy.settingsLabel                      = 'DAISY';
+RB.Plugins.daisy.settingsFileExtensions             = ['.zip'];
+RB.Plugins.daisy.settingsIcon                       = 'img/format_daisy.png';
+RB.Plugins.daisy.settingsFilePath                   = 'epub.settings.html';
+RB.Plugins.daisy.availableViewerFilePaths           = ['epub.reader.html'];
+RB.Plugins.daisy.enabledViewerFilePaths             = ['epub.reader.html'];
+RB.Plugins.daisy.defaultViewerFilePath              = 'epub.reader.html';
+RB.Plugins.daisy.previewerFilePath                  = 'preview.html';
 
 RB.Plugins.ezero                                    = {};
 RB.Plugins.ezero.stockThumbnail                     = 'img/stock_ezero.png';
@@ -589,7 +603,8 @@ RB.Config.defaultValues[RB.Storage.Keys.CBZ_ACTION_ZONE_6]                      
 RB.Config.defaultValues[RB.Storage.Keys.CBZ_ACTION_ZONE_7]                      = 'showmenu';       //
 RB.Config.defaultValues[RB.Storage.Keys.CBZ_ACTION_ZONE_8]                      = 'nextimage';      // TODO refactor ... to here
 
-RB.Config.defaultValues[RB.Storage.Keys.PLUGINS_LOADED]                         = JSON.stringify({ 'epub': true });
+RB.Config.defaultValues[RB.Storage.Keys.PLUGINS_LOADED]                         = JSON.stringify({ 'epub': true, 'daisy': true });
+RB.Config.defaultValues[RB.Storage.Keys.DAISY_FORMAT_ADDED]                     = false;
 RB.Config.defaultValues[RB.Storage.Keys.PLUGINS_LOADED_CHANGED]                 = false;
 
 RB.Config.defaultValues[RB.Storage.Keys.SCAN_DIRECTORIES]                       = JSON.stringify([]);

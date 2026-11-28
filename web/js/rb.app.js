@@ -112,6 +112,15 @@ RB.App.setDefaultValues = function() {
             RB.Storage.set(key, RB.Config.defaultValues[key]);
         }
     }
+    // the DAISY format was added later: enable it once in existing installs
+    if (!RB.Storage.isAppParameterTrue(RB.Storage.Keys.DAISY_FORMAT_ADDED)) {
+        var loaded = RB.Storage.getDictionary(RB.Storage.Keys.PLUGINS_LOADED) || {};
+        if (!('daisy' in loaded)) {
+            loaded['daisy'] = true;
+            RB.Storage.setDictionary(RB.Storage.Keys.PLUGINS_LOADED, loaded);
+        }
+        RB.Storage.set(RB.Storage.Keys.DAISY_FORMAT_ADDED, true);
+    }
 };
 
 // go to specified html file
@@ -973,6 +982,17 @@ RB.App.zipAssetsManager = function(file, tmp, enableSingle) {
             Unzipper.createEvent('allNonMedia', _file, _tmp_absolute, args, onSuccess, onError);
             //cordova.exec(onSuccess, onError, 'Unzipper', 'unzip', ['allNonMedia', _file, _tmp_absolute, args]);
         }
+    };
+    
+    // DAISY book: extract the non-audio files and write an EPUB 3 structure (OPF, nav, SMIL 3.0)
+    this.unzipDaisy = function(onSuccess, onError) {
+        if (_destroyed) {
+            onError();
+            return;
+        }
+        var excludeExtensions = [ ".aac", ".flac", ".m4a", ".mp2", ".mp3", ".mp4", ".mpg", ".oga", ".ogg", ".wav" ];
+        var args = JSON.stringify({ 'excludeExtensions': excludeExtensions });
+        Unzipper.createEvent('daisy', _file, _tmp_absolute, args, onSuccess, onError);
     };
     
     this.deleteAbsolute = function(onSuccess, onError) {

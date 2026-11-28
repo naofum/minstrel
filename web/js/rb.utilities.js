@@ -93,6 +93,34 @@ RB.Utilities.loadXMLFile = function(file_name) {
     return null;
 };
 /**
+    File system path of a URL of a local file (the reverse of RB.Utilities.toUrl):
+    "https://localhost/_capacitor_file_/storage/x/a%20b.css" => "/storage/x/a b.css".
+    @param {string} url - The URL.
+    @return {string} The path.
+*/
+RB.Utilities.urlToFilePath = function(url) {
+    var s = '' + url;
+    var marker = '/_capacitor_file_';
+    var origin = ((typeof window !== 'undefined') && (window.location)) ? window.location.origin : '';
+    if ((origin) && (s.indexOf(origin + marker) === 0)) {
+        s = s.substring(origin.length + marker.length);
+    } else if (s.indexOf(marker) === 0) {
+        s = s.substring(marker.length);
+    } else if (s.indexOf('file://') === 0) {
+        s = s.substring(7);
+    }
+    var cut = s.search(/[?#]/);
+    if (cut > -1) {
+        s = s.substring(0, cut);
+    }
+    try {
+        s = decodeURIComponent(s);
+    } catch (e) {
+        // nop
+    }
+    return s;
+};
+/**
     Read the given XHTML file and return its DOM.
     Content documents that are not well-formed XML (e.g. an unclosed <br>,
     common in EPUBs converted from HTML) are parsed as HTML instead,

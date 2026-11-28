@@ -1250,6 +1250,7 @@ RB.EPUBReader.unzipCompleted = function() {
     options['renderedCallback']                = RB.EPUBReader.onAssetRendered;
     options['renderToElementID']               = RB.EPUBReader.UI.divContentColumn;
     options['ttsEnabled']                      = RB.EPUBReader.ttsEnabled;
+    options['daisy']                           = ((RB.EPUBReader.item) && (RB.EPUBReader.item['mainFormat'] === RB.Plugins.Format.formatNames.DAISY));
     options['customCSSFileName']               = RB.EPUBReader.customCSSFileName;
     options['skipNonLinear']                   = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_NON_LINEAR);
     options['treatNonLinearAsCulDeSac']        = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_TREAT_NON_LINEAR_AS_CUL_DE_SAC);
@@ -3758,8 +3759,12 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         _customCSSPath = RB.App.joinPaths([_assetManager.getAbsolutePathTmpDirectory(), _options['customCSSFileName']]);
         _assetManager.copyFile(source, _customCSSPath, null, null);
         
-        // unzip
-        _assetManager.unzipAllNonMediaFiles(onUnzipped, _options['errorCallback']);
+        // unzip (a DAISY book is converted to EPUB 3 while extracted)
+        if (_options['daisy']) {
+            _assetManager.unzipDaisy(onUnzipped, _options['errorCallback']);
+        } else {
+            _assetManager.unzipAllNonMediaFiles(onUnzipped, _options['errorCallback']);
+        }
     };
     
     this.getTitle = function() {
@@ -4337,7 +4342,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                             _beingPatchedCSS--;
                             _this.render();
                         };
-                        _assetManager.writeToFile(sourcePath, patched, onSuccess, onError);
+                        _assetManager.writeToFile(RB.Utilities.urlToFilePath(sourcePath), patched, onSuccess, onError);
                     } else {
                         // stylesheet not readable: render without it instead of waiting forever
                         _beingPatchedCSS--;
@@ -4476,11 +4481,16 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         options.autosemicolon = true;
         options.indent = '    ';
         var result = string;
-        result = result.replace(/\n/g, ' ');
-        result = result.replace(/\/\*.*?\*\//g, ' ');
+        // written back in UTF-8: drop the declared charset (e.g. @charset "shift_jis")
+        // (also the malformed form @charset:"UTF-8";)
+        result = result.replace(/@charset\s*:?\s*["'][^"']*["']\s*;?/gi, ' ');
+        // any line break (CR only, CRLF, LF), then comments spanning lines
+        result = result.replace(/\r\n|\r|\n/g, ' ');
+        result = result.replace(/\/\*[\s\S]*?\*\//g, ' ');
         result = cssbeautify(result, options);
         var lines = result.split('\n');
         var s = '';
+        var selector = '';
         for (var i = 0; i < lines.length; i++) {
             var l = lines[i];
             if (l == '') {
@@ -4488,8 +4498,13 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             }
             var ch0 = l.substring(0, 1);
             if (' {}@'.indexOf(ch0) > -1) {
+                if ((ch0 === ' ') && (_options['daisy']) && (this.isDaisyLayoutDeclaration(selector, l))) {
+                    // dropped: see isDaisyLayoutDeclaration
+                    continue;
+                }
                 s += l + '\n';
             } else {
+                selector = l;
                 var names = l.split(',');
                 var tmp = '';
                 for (var j = 0; j < names.length; j++) {
@@ -4499,6 +4514,47 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             }
         }
         return s;
+    };
+    
+    // DAISY 2.02 stylesheets are often made to lay out one document alone in a
+    // browser window (e.g. "span { position:relative; left:7em }", fixed sizes,
+    // floats, large margins); the reader lays out the text itself (pagination,
+    // vertical writing), so these declarations would make the lines overlap
+    this.isDaisyLayoutDeclaration = function(selector, line) {
+        var m = /^\s*([a-z-]+)\s*:\s*(.*?);?\s*$/i.exec(line);
+        if (!m) {
+            return false;
+        }
+        var property = m[1].toLowerCase();
+        var value = m[2];
+        if (/^(position|left|right|top|bottom|float)$/.test(property)) {
+            return true;
+        }
+        if (/^(min-|max-)?(width|height)$/.test(property)) {
+            // keep the size of images
+            return !(/(^|[\s,>+~])img\b/i.test(selector));
+        }
+        if (/^margin(-(left|right|top|bottom))?$/.test(property)) {
+            // large margins only (2em or more, 24px or more, percentages)
+            var large = false;
+            var re = /(-?[0-9.]+)\s*(em|px|%|rem)/gi;
+            var v;
+            while ((v = re.exec(value)) !== null) {
+                var n = Math.abs(parseFloat(v[1]));
+                var unit = v[2].toLowerCase();
+                if (((unit === 'em') || (unit === 'rem')) && (n >= 2)) {
+                    large = true;
+                }
+                if ((unit === 'px') && (n >= 24)) {
+                    large = true;
+                }
+                if (unit === '%') {
+                    large = true;
+                }
+            }
+            return large;
+        }
+        return false;
     };
     
     this.findNextMOFragment = function(element) {
