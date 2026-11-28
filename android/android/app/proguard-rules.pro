@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Capacitor annotations (@CapacitorPlugin, @PluginMethod, @ActivityCallback, ...):
+# R8 full mode strips them otherwise (ionic-team/capacitor#8589)
+-keep @interface com.getcapacitor.** { *; }
+
+# Optional backends of commons-compress (zstd, XZ) that are not bundled.
+# BookZip rejects entries with those compression methods, so they are never reached.
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.tukaani.xz.**
