@@ -397,7 +397,15 @@ RB.EPUBReader.onClick = function(e) {
     var clickX = e.clientX || e.pageX;
     var clickY = e.clientY || e.pageY;
     var screenZone = RB.UI.getScreenZoneClicked(clickX, clickY);
-    var action = RB.EPUBReader.availableZoneActions[RB.EPUBReader.actions[screenZone]];
+    var actionName = RB.EPUBReader.actions[screenZone];
+    if (RB.EPUBReader.panels.isVertical()) {
+        // vertical-rl pages progress right to left => swap left/right zones
+        var swapped = { 'prevpage': 'nextpage', 'nextpage': 'prevpage', 'prevchapter': 'nextchapter', 'nextchapter': 'prevchapter' };
+        if (swapped[actionName]) {
+            actionName = swapped[actionName];
+        }
+    }
+    var action = RB.EPUBReader.availableZoneActions[actionName];
     if (action) {
         action();
     }
@@ -677,6 +685,10 @@ RB.EPUBReader.onSwipeGeneric = function(ev, parameter) {
             RB.EPUBReader.preventSwipe = false;
         }, RB.EPUBReader.UI.DELAY_BEFORE_REENABLING_GESTURE);
         if (RB.EPUBReader.invertSwipe) {
+            parameter = -parameter;
+        }
+        if (RB.EPUBReader.panels.isVertical()) {
+            // vertical-rl pages progress right to left
             parameter = -parameter;
         }
         RB.EPUBReader.performNavigationAction(RB.EPUBReader.swipeGesture, parameter);
@@ -1134,10 +1146,19 @@ RB.EPUBReader.goToPrevious = function(big) {
         if (RB.EPUBReader.scrollToTopOnPreviousChapter) {
             arg = 'first';
         }
+        RB.EPUBReader.rememberAudioPlaying();
         RB.EPUBReader.epubPlayer.goToPreviousRODItem({'kind': arg});
     } else {
         // go to prev page
         RB.EPUBReader.panels.goToPreviousPage();
+    }
+};
+
+// remember whether MO audio is playing, so that it resumes in the next chapter
+RB.EPUBReader.resumeAudioAfterRender = false;
+RB.EPUBReader.rememberAudioPlaying = function() {
+    if ((RB.EPUBReader.epubPlayer) && (RB.EPUBReader.epubPlayer.getMOState() === 'playing')) {
+        RB.EPUBReader.resumeAudioAfterRender = true;
     }
 };
 
@@ -1150,7 +1171,8 @@ RB.EPUBReader.goToNextPage = function() {
 RB.EPUBReader.goToNext = function(big) {
     var pagination = RB.EPUBReader.panels.getPagination();
     if ((big) || (pagination === 'pre-paginated') || (RB.EPUBReader.panels.isLastPage())) {
-        // go to next chapter
+        // go to next chapter (keep playing if audio is playing now)
+        RB.EPUBReader.rememberAudioPlaying();
         RB.EPUBReader.epubPlayer.goToNextRODItem({'kind': 'first'});
     } else {
         // go to next page
@@ -1313,6 +1335,10 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
     // has audio?
     var hasMO = RB.EPUBReader.epubPlayer.currentAssetHasAudio();
     
+    // start audio automatically (setting) or resume it (it was playing before the chapter change)
+    var startAudio = (RB.EPUBReader.autoStartAudio || RB.EPUBReader.resumeAudioAfterRender);
+    RB.EPUBReader.resumeAudioAfterRender = false;
+    
     // inform footer and panels about the current rendition layout
     RB.EPUBReader.footer.assetLayout(renditionLayout);
     
@@ -1331,6 +1357,23 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
     
     // reflowable
     if (renditionLayout === 'reflowable') {
+        // detect vertical writing (e.g. Japanese vertical-rl) and lay the panels out for it;
+        // if it is detected late (CSS loaded asynchronously), redo the visual positioning
+        RB.EPUBReader.panels.updateWritingMode(function() {
+            if (hasMO) {
+                RB.EPUBReader.ensureCurrentMOIsVisible();
+                return;
+            }
+            var lateAnchor = RB.EPUBReader.epubPlayer.getCurrentAssetAnchor();
+            var lateKind   = (parameter) ? parameter['kind'] : null;
+            if (lateAnchor) {
+                RB.EPUBReader.performVisualPositioning('element', lateAnchor);
+            } else if (lateKind === 'last') {
+                RB.EPUBReader.performVisualPositioning('last', null, true);
+            } else {
+                RB.EPUBReader.performVisualPositioning('first', null, true);
+            }
+        });
         
         var title = RB.EPUBReader.epubPlayer.getTitle();
         var assetTitle = RB.EPUBReader.epubPlayer.getAssetTitle();
@@ -1374,8 +1417,8 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
             RB.EPUBReader.currentMODuration = RB.EPUBReader.epubPlayer.getLinearizedMODuration();
             RB.UI.setAttr(RB.EPUBReader.UI.sliderID, 'max', RB.EPUBReader.currentMODuration);
         
-            // play if autoStartAudio is true
-            if (RB.EPUBReader.autoStartAudio) {
+            // play if autoStartAudio is true or audio was playing before
+            if (startAudio) {
                 RB.EPUBReader.play();
             }
         
@@ -1449,8 +1492,8 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
             RB.EPUBReader.currentMODuration = RB.EPUBReader.epubPlayer.getLinearizedMODuration();
             RB.UI.setAttr(RB.EPUBReader.UI.sliderID, 'max', RB.EPUBReader.currentMODuration);
         
-            // play if autoStartAudio is true
-            if (RB.EPUBReader.autoStartAudio) {
+            // play if autoStartAudio is true or audio was playing before
+            if (startAudio) {
                 RB.EPUBReader.playPause();
             }
         
@@ -1463,6 +1506,9 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
 };
 
 RB.EPUBReader.onMOCompleted = function() {
+    // the chapter audio finished while playing => continue in the next chapter
+    RB.EPUBReader.resumeAudioAfterRender = true;
+    
     // stop
     RB.EPUBReader.stop();
     
@@ -2069,6 +2115,9 @@ RB.EPUBReader.panelManager = function(elements) {
     
     var _textPosition     = null;
     
+    var _vertical         = false; // content uses vertical writing (vertical-rl / vertical-lr)
+    var _verticalHeight   = null;  // height of the visible column, used for vertical writing
+    
     this.setBackgroundColor = function(value) {
         _background_color = value;
     };
@@ -2100,11 +2149,163 @@ RB.EPUBReader.panelManager = function(elements) {
     
     this.scroll = function(value) {
         if (_pagination === 'reflowable-scroll') {
+            if (this.useVerticalScroll()) {
+                this.getVerticalScroller().scrollLeft = value;
+                return;
+            }
             RB.UI.scrollElement(_elements['panel1'], value);
         }
     };
     
+    // ---- vertical writing (e.g. Japanese vertical-rl) --------------------
+    // The text is laid out by putting columnpanel1 in vertical-rl writing mode:
+    // its height becomes the line length (so it fits between header and footer)
+    // and it scrolls horizontally. In a vertical-rl scroller scrollLeft is 0 at
+    // the right edge (beginning of the text) and negative towards the left (end).
+    
+    this.isVertical = function() {
+        return _vertical;
+    };
+    
+    this.useVerticalScroll = function() {
+        return ((_vertical) && (_pagination === 'reflowable-scroll'));
+    };
+    
+    this.getVerticalScroller = function() {
+        return RB.UI.getElement(_elements['columnpanel1'])[0];
+    };
+    
+    // look at the rendered content and detect vertical writing
+    this.detectVertical = function() {
+        var column = this.getVerticalScroller();
+        if (!column) {
+            return false;
+        }
+        var skip  = { 'LINK': 1, 'META': 1, 'STYLE': 1, 'SCRIPT': 1, 'TITLE': 1, 'BASE': 1 };
+        var queue = [ { 'el': column, 'depth': 0 } ];
+        var seen  = 0;
+        while ((queue.length > 0) && (seen < 200)) {
+            var item = queue.shift();
+            var children = item.el.children;
+            for (var i = 0; i < children.length; i++) {
+                var child = children[i];
+                if (skip[child.tagName]) {
+                    continue;
+                }
+                seen++;
+                var wm = window.getComputedStyle(child).writingMode || '';
+                if ((wm.indexOf('vertical') === 0) || (wm.indexOf('tb') === 0)) {
+                    if ((child.textContent || '').trim().length > 0) {
+                        return true;
+                    }
+                }
+                if (item.depth < 3) {
+                    queue.push({ 'el': child, 'depth': item.depth + 1 });
+                }
+            }
+        }
+        return false;
+    };
+    
+    // apply or remove the vertical layout on the panels
+    this.applyWritingModeLayout = function() {
+        var column = _elements['columnpanel1'];
+        var inner  = _elements['innerpanel1'];
+        if (this.useVerticalScroll()) {
+            RB.UI.applyCSS(_elements['panel1'], 'overflow-y', 'hidden');
+            RB.UI.applyCSS(inner,  'height',       _verticalHeight + 'px');
+            RB.UI.applyCSS(column, 'writing-mode', 'vertical-rl');
+            RB.UI.applyCSS(column, 'height',       '100%');
+            RB.UI.applyCSS(column, 'overflow-x',   'auto');
+            RB.UI.applyCSS(column, 'overflow-y',   'hidden');
+        } else {
+            RB.UI.applyCSS(column, 'writing-mode', '');
+            RB.UI.applyCSS(column, 'overflow-x',   '');
+            RB.UI.applyCSS(column, 'overflow-y',   '');
+        }
+    };
+    
+    // call after a new asset has been rendered
+    // onLateVertical: called if vertical writing is detected only after
+    //                 the linked stylesheets of the asset have been loaded
+    var _writingModeToken = 0;
+    this.updateWritingMode = function(onLateVertical) {
+        var _this = this;
+        var token = ++_writingModeToken;
+        
+        // reset first, so that the detection does not see an inherited value
+        var wasVertical = _vertical;
+        _vertical = false;
+        this.applyWritingModeLayout();
+        _vertical = this.detectVertical();
+        if (_vertical) {
+            this.applyWritingModeLayout();
+            // new asset: start at the beginning of the text (right edge)
+            this.getVerticalScroller().scrollLeft = 0;
+            return;
+        }
+        if (wasVertical) {
+            // back to horizontal: restore the normal layout
+            this.resetPanels();
+        }
+        
+        // the writing mode usually comes from linked CSS, which loads asynchronously
+        var retry = function() {
+            if ((token !== _writingModeToken) || (_vertical)) {
+                return;
+            }
+            if (_this.detectVertical()) {
+                _vertical = true;
+                _this.applyWritingModeLayout();
+                _this.getVerticalScroller().scrollLeft = 0;
+                if (onLateVertical) {
+                    onLateVertical();
+                }
+            }
+        };
+        var column = this.getVerticalScroller();
+        var links  = column ? column.querySelectorAll('link') : [];
+        for (var i = 0; i < links.length; i++) {
+            if (!links[i].sheet) {
+                links[i].addEventListener('load', retry);
+            }
+        }
+        // fallback, in case a stylesheet finished loading in the meantime
+        RB.App.delay(retry, 300);
+        RB.App.delay(retry, 1000);
+    };
+    
+    // animate the horizontal scroll of the vertical text
+    this.scrollVerticalTo = function(value, duration) {
+        var scroller = this.getVerticalScroller();
+        var min = -(scroller.scrollWidth - scroller.clientWidth);
+        if (value > 0) {
+            value = 0;
+        }
+        if (value < min) {
+            value = min;
+        }
+        if (duration) {
+            scroller.scrollTo({ 'left': value, 'behavior': 'smooth' });
+        } else {
+            scroller.scrollLeft = value;
+        }
+    };
+    
     this.ensureElementIsVisible = function(id) {
+        if (this.useVerticalScroll()) {
+            var el = document.getElementById(id);
+            if (el) {
+                var scroller = this.getVerticalScroller();
+                var e = el.getBoundingClientRect();
+                var p = scroller.getBoundingClientRect();
+                if ((e.right > p.right) || (e.left < p.left)) {
+                    // align the right edge of the element with the right edge of the view
+                    this.scrollVerticalTo(scroller.scrollLeft + (e.right - p.right), RB.EPUBReader.UI.HIGHLIGHT_TRANSITION_DURATION);
+                }
+            }
+            return;
+        }
         if (_pagination === 'reflowable-paginate') {
             var offset = RB.UI.getOffsetLeft(id);
             var index  = Math.floor(offset / _paginationWidth);
@@ -2363,6 +2564,7 @@ RB.EPUBReader.panelManager = function(elements) {
             
             id = _elements['innerpanel1'];
             RB.UI.applyCSS(id, 'height',               'auto');
+            _verticalHeight = column_height;
             
             id = _elements['columnpanel1'];
 //            RB.UI.applyCSS(id, 'overflow',             'hidden');
@@ -2378,6 +2580,9 @@ RB.EPUBReader.panelManager = function(elements) {
             
             _currentPage = null;
             _totalPages  = null;
+            
+            // vertical writing: fit the column between header and footer
+            this.applyWritingModeLayout();
 
             // remove masks
             RB.UI.hide(_elements['maskcolumnpanel1']);
@@ -2498,6 +2703,9 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.getCurrentScroll = function() {
+        if (this.useVerticalScroll()) {
+            return this.getVerticalScroller().scrollLeft;
+        }
         if (_pagination === 'reflowable-scroll') {
             return RB.UI.getElement(_elements['panel1']).scrollTop();
         }
@@ -2522,6 +2730,11 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.goToNextPage = function() {
+        if (this.useVerticalScroll()) {
+            var sc = this.getVerticalScroller();
+            this.scrollVerticalTo(sc.scrollLeft - sc.clientWidth * RB.EPUBReader.scrollAmount, RB.EPUBReader.UI.animatedScrollDuration);
+            return;
+        }
         if (_pagination === 'reflowable-paginate') {
             if (_currentPage + 1 < _totalPages) {
                 this.goToPage(_currentPage + 1);
@@ -2534,6 +2747,11 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.goToPreviousPage = function() {
+        if (this.useVerticalScroll()) {
+            var sc = this.getVerticalScroller();
+            this.scrollVerticalTo(sc.scrollLeft + sc.clientWidth * RB.EPUBReader.scrollAmount, RB.EPUBReader.UI.animatedScrollDuration);
+            return;
+        }
         if (_pagination === 'reflowable-paginate') {
             if (_currentPage - 1 >= 0) {
                 this.goToPage(_currentPage - 1);
@@ -2546,6 +2764,10 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.goToFirstPage = function() {
+        if (this.useVerticalScroll()) {
+            this.scrollVerticalTo(0);
+            return;
+        }
         if (_pagination === 'reflowable-paginate') {
             this.goToPage(0);
         }
@@ -2555,6 +2777,10 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.goToLastPage = function() {
+        if (this.useVerticalScroll()) {
+            this.scrollVerticalTo(-999999999);
+            return;
+        }
         if (_pagination === 'reflowable-paginate') {
             this.goToPage(_totalPages - 1);
         }
@@ -2564,6 +2790,9 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.isFirstPage = function() {
+        if (this.useVerticalScroll()) {
+            return (this.getVerticalScroller().scrollLeft >= -1);
+        }
         if (_pagination === 'reflowable-paginate') {
             return (_currentPage === 0);
         }
@@ -2574,6 +2803,10 @@ RB.EPUBReader.panelManager = function(elements) {
     };
     
     this.isLastPage = function() {
+        if (this.useVerticalScroll()) {
+            var sc = this.getVerticalScroller();
+            return (sc.scrollLeft <= -(sc.scrollWidth - sc.clientWidth) + 1);
+        }
         if (_pagination === 'reflowable-paginate') {
             return (_currentPage === (_totalPages - 1));
         }
