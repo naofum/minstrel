@@ -149,6 +149,11 @@ public class MediaPlugin extends Plugin {
                 sendError(id, MEDIA_ERR_ABORTED);
                 return;
             }
+            // a text-only chapter may have put the TtsPlayer into the session
+            PlaybackService service = PlaybackService.getInstance();
+            if (service != null) {
+                service.useExoPlayer();
+            }
             ensureActive(id);
             controller.setPlayWhenReady(true);
             controller.prepare();
@@ -161,7 +166,7 @@ public class MediaPlugin extends Plugin {
     public void stopPlayingAudio(final PluginCall call) {
         final String id = call.getString("id", "");
         runOnMain(() -> {
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 controller.pause();
                 controller.seekTo(0);
             }
@@ -174,7 +179,7 @@ public class MediaPlugin extends Plugin {
     public void pausePlayingAudio(final PluginCall call) {
         final String id = call.getString("id", "");
         runOnMain(() -> {
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 controller.pause();
             }
             sendStatus(id, MEDIA_STATE, STATE_PAUSED);
@@ -187,7 +192,7 @@ public class MediaPlugin extends Plugin {
         final String id = call.getString("id", "");
         final long ms = (long) (double) call.getDouble("milliseconds", 0d);
         runOnMain(() -> {
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 controller.seekTo(ms);
                 sendStatus(id, MEDIA_POSITION, ms / 1000.0f);
             }
@@ -200,7 +205,7 @@ public class MediaPlugin extends Plugin {
         final String id = call.getString("id", "");
         runOnMain(() -> {
             float pos = -1;
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 int state = controller.getPlaybackState();
                 if ((state == Player.STATE_READY) || (state == Player.STATE_BUFFERING)) {
                     pos = controller.getCurrentPosition() / 1000.0f;
@@ -218,7 +223,7 @@ public class MediaPlugin extends Plugin {
         final String id = call.getString("id", "");
         runOnMain(() -> {
             float duration = -1;
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 long d = controller.getDuration();
                 duration = (d != androidx.media3.common.C.TIME_UNSET) ? d / 1000.0f : -1;
                 if (duration > 0) {
@@ -238,7 +243,7 @@ public class MediaPlugin extends Plugin {
         final String id = call.getString("id", "");
         final float volume = (float) (double) call.getDouble("volume", 1d);
         runOnMain(() -> {
-            if ((controller != null) && id.equals(activeId)) {
+            if (exoActiveFor(id)) {
                 controller.setVolume(volume);
             }
         });
@@ -250,7 +255,7 @@ public class MediaPlugin extends Plugin {
         final String id = call.getString("id", "");
         final float speed = (float) (double) call.getDouble("speed", 1d);
         runOnMain(() -> {
-            if ((controller != null) && id.equals(activeId)
+            if (exoActiveFor(id)
                     && (speed >= 0.5f) && (speed <= 2.0f)) {
                 controller.setPlaybackSpeed(speed);
             }
@@ -264,9 +269,11 @@ public class MediaPlugin extends Plugin {
         playerSrcs.remove(id);
         durationCache.remove(id);
         runOnMain(() -> {
-            if (id.equals(activeId) && (controller != null)) {
-                controller.stop();
-                controller.clearMediaItems();
+            if (id.equals(activeId)) {
+                if ((controller != null) && PlaybackService.isExoPlayerActive()) {
+                    controller.stop();
+                    controller.clearMediaItems();
+                }
                 activeId = null;
             }
         });
@@ -304,6 +311,11 @@ public class MediaPlugin extends Plugin {
         controller.setPlayWhenReady(false);
         controller.prepare();
         activeId = id;
+    }
+
+    // the controller reaches the ExoPlayer, and id is the track loaded into it
+    private boolean exoActiveFor(String id) {
+        return (controller != null) && id.equals(activeId) && PlaybackService.isExoPlayerActive();
     }
 
     private void runOnMain(Runnable r) {
@@ -362,7 +374,7 @@ public class MediaPlugin extends Plugin {
     private final class ControllerListener implements Player.Listener {
         @Override
         public void onPlaybackStateChanged(int playbackState) {
-            if (activeId == null) {
+            if ((activeId == null) || !PlaybackService.isExoPlayerActive()) {
                 return;
             }
             if (playbackState == Player.STATE_READY) {
@@ -380,14 +392,14 @@ public class MediaPlugin extends Plugin {
 
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
-            if ((activeId != null) && isPlaying) {
+            if ((activeId != null) && isPlaying && PlaybackService.isExoPlayerActive()) {
                 sendStatus(activeId, MEDIA_STATE, STATE_RUNNING);
             }
         }
 
         @Override
         public void onPlayerError(PlaybackException error) {
-            if (activeId != null) {
+            if ((activeId != null) && PlaybackService.isExoPlayerActive()) {
                 sendError(activeId, MEDIA_ERR_ABORTED);
             }
         }

@@ -1,10 +1,12 @@
 package com.github.naofum.minstrel.plugins;
 
-import android.media.AudioAttributes;
-import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
+import android.content.ComponentName;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -12,129 +14,145 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.github.naofum.minstrel.plugins.playback.PlaybackService;
+import com.github.naofum.minstrel.plugins.playback.TtsPlayer;
+import com.google.common.util.concurrent.ListenableFuture;
 
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Text-to-speech read aloud for EPUBs without Media Overlays.
  *
- * JS sends the remaining sentences of a chapter at once ({@link #speak}); they
- * are queued in the Android TTS engine, so reading continues sentence after
- * sentence even when the WebView is throttled in background. Progress is
- * reported with "tts" events: {type: start|done|error, id}.
- *
- * A sentence longer than the engine limit is spoken in parts: the parts before
- * the last one get the id "<id>#<k>", the last one the plain id, so that "done"
- * with the plain id always means "the sentence is finished".
+ * The reading is done by the {@link TtsPlayer} of {@link PlaybackService}, which
+ * this plugin puts into the MediaSession: the notification, the lock screen and
+ * media buttons control it, and the foreground service keeps it reading in
+ * background. JS sends the remaining sentences of a chapter ({@link #speak});
+ * progress is reported with "tts" events:
+ *   {type: "start", id}            a sentence started
+ *   {type: "state", playing, id}   playing / paused (also from the notification)
+ *   {type: "ended", id}            the last sentence has been read
+ *   {type: "language", lang}       no voice for the language
+ *   {type: "fatal", message}       the engine cannot be used
  */
+@androidx.media3.common.util.UnstableApi
 @CapacitorPlugin(name = "Tts")
 public class TtsPlugin extends Plugin {
 
     private static final String TAG = "TtsPlugin";
 
-    private TextToSpeech tts = null;
-    private boolean ready = false;
-    private boolean failed = false;
-    // calls waiting for the engine to be initialized
-    private final List<Runnable>   pending      = new ArrayList<Runnable>();
-    private final List<PluginCall> pendingCalls = new ArrayList<PluginCall>();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    // the controller keeps the PlaybackService bound (and so created)
+    private ListenableFuture<MediaController> controllerFuture = null;
+    private boolean connected = false;
+    private final List<Runnable> pending = new ArrayList<Runnable>();
+
+    private final TtsPlayer.Listener listener = new TtsPlayer.Listener() {
+        @Override
+        public void onSentenceStart(String id) {
+            JSObject ev = event("start");
+            ev.put("id", id);
+            notifyListeners("tts", ev);
+        }
+
+        @Override
+        public void onPlayingChanged(boolean playing, String currentId) {
+            JSObject ev = event("state");
+            ev.put("playing", playing);
+            ev.put("id", currentId);
+            notifyListeners("tts", ev);
+        }
+
+        @Override
+        public void onEnded(String lastId) {
+            JSObject ev = event("ended");
+            ev.put("id", lastId);
+            notifyListeners("tts", ev);
+        }
+
+        @Override
+        public void onLanguageNotSupported(String lang) {
+            JSObject ev = event("language");
+            ev.put("lang", lang);
+            notifyListeners("tts", ev);
+        }
+
+        @Override
+        public void onFatalError(String message) {
+            JSObject ev = event("fatal");
+            ev.put("message", message);
+            notifyListeners("tts", ev);
+        }
+    };
+
+    private static JSObject event(String type) {
+        JSObject ev = new JSObject();
+        ev.put("type", type);
+        return ev;
+    }
 
     @Override
     public void load() {
-        // the engine is bound lazily, on the first speak() / check()
+        SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
+        controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
+        controllerFuture.addListener(() -> {
+            try {
+                controllerFuture.get();
+                connected = true;
+                List<Runnable> run = new ArrayList<Runnable>(pending);
+                pending.clear();
+                for (Runnable r : run) {
+                    r.run();
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "cannot connect to the playback service", e);
+            }
+        }, main::post);
     }
 
-    private synchronized void whenReady(Runnable r, PluginCall call) {
-        if (failed) {
-            call.reject("text-to-speech engine not available");
-            return;
-        }
-        if (ready) {
-            r.run();
-            return;
-        }
-        pending.add(r);
-        pendingCalls.add(call);
-        if (tts == null) {
-            tts = new TextToSpeech(getContext(), status -> onEngineInit(status));
-        }
-    }
-
-    private synchronized void onEngineInit(int status) {
-        if (status != TextToSpeech.SUCCESS) {
-            Log.w(TAG, "TTS init failed: " + status);
-            failed = true;
-            for (PluginCall c : pendingCalls) {
-                c.reject("text-to-speech engine not available");
+    // run on the main thread once the PlaybackService exists
+    private void withPlayer(PluginCall call, PlayerAction action) {
+        Runnable r = () -> {
+            PlaybackService service = PlaybackService.getInstance();
+            if (service == null) {
+                call.reject("playback service not available");
+                return;
             }
-            pending.clear();
-            pendingCalls.clear();
-            return;
-        }
-        ready = true;
-        tts.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build());
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override
-            public void onStart(String utteranceId) {
-                notifyEvent("start", utteranceId);
+            try {
+                action.run(service);
+            } catch (Exception e) {
+                Log.w(TAG, "TTS call failed", e);
+                call.reject(e.getMessage());
             }
-
-            @Override
-            public void onDone(String utteranceId) {
-                notifyEvent("done", utteranceId);
-            }
-
-            @Override
-            public void onError(String utteranceId) {
-                notifyEvent("error", utteranceId);
-            }
-
-            @Override
-            public void onError(String utteranceId, int errorCode) {
-                notifyEvent("error", utteranceId);
-            }
-
-            @Override
-            public void onStop(String utteranceId, boolean interrupted) {
-                // stopped by stop() / a new speak(): JS knows already
+        };
+        main.post(() -> {
+            if (connected) {
+                r.run();
+            } else {
+                pending.add(r);
             }
         });
-        List<Runnable> run = new ArrayList<Runnable>(pending);
-        pending.clear();
-        pendingCalls.clear();
-        for (Runnable r : run) {
-            r.run();
-        }
     }
 
-    private void notifyEvent(String type, String id) {
-        JSObject ev = new JSObject();
-        ev.put("type", type);
-        ev.put("id", id);
-        notifyListeners("tts", ev);
+    private interface PlayerAction {
+        void run(PlaybackService service) throws Exception;
     }
 
-    /** Whether an engine is installed and initialized: {available}. */
+    /** {available}: the playback service is reachable (the engine is checked when speaking). */
     @PluginMethod
     public void check(final PluginCall call) {
-        whenReady(() -> {
+        withPlayer(call, service -> {
             JSObject ret = new JSObject();
             ret.put("available", true);
             call.resolve(ret);
-        }, call);
+        });
     }
 
     /**
-     * Replace the queue with the given sentences.
-     * Parameters: utterances [{id, text}], lang (BCP 47), rate (1.0 = normal), volume (0..1).
-     * Resolves with {languageSupported}.
+     * Read the given sentences, from the first one.
+     * Parameters: utterances [{id, text}], lang, rate, volume, title, artist, charsPerSecond.
      */
     @PluginMethod
     public void speak(final PluginCall call) {
@@ -142,86 +160,47 @@ public class TtsPlugin extends Plugin {
         final String lang   = call.getString("lang", "");
         final float  rate   = (float) (double) call.getDouble("rate", 1.0);
         final float  volume = (float) (double) call.getDouble("volume", 1.0);
-        whenReady(() -> {
-            try {
-                tts.stop();
-                boolean languageSupported = true;
-                if ((lang != null) && (!lang.isEmpty())) {
-                    int r = tts.setLanguage(Locale.forLanguageTag(lang));
-                    languageSupported = (r != TextToSpeech.LANG_MISSING_DATA) && (r != TextToSpeech.LANG_NOT_SUPPORTED);
-                }
-                tts.setSpeechRate(Math.max(0.1f, rate));
-                Bundle params = new Bundle();
-                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
-                int max = Math.max(100, TextToSpeech.getMaxSpeechInputLength() - 10);
-                for (int i = 0; i < utterances.length(); i++) {
-                    JSONObject u = utterances.getJSONObject(i);
-                    String id   = u.optString("id", "");
-                    String text = u.optString("text", "");
-                    List<String> parts = split(text, max);
-                    for (int k = 0; k < parts.size(); k++) {
-                        String partId = (k == parts.size() - 1) ? id : (id + "#" + k);
-                        tts.speak(parts.get(k), TextToSpeech.QUEUE_ADD, params, partId);
-                    }
-                }
-                JSObject ret = new JSObject();
-                ret.put("languageSupported", languageSupported);
-                call.resolve(ret);
-            } catch (Exception e) {
-                Log.w(TAG, "speak failed", e);
-                call.reject("speak failed: " + e.getMessage());
+        final String title  = call.getString("title", "");
+        final String artist = call.getString("artist", "");
+        final float  cps    = (float) (double) call.getDouble("charsPerSecond", 10.0);
+        withPlayer(call, service -> {
+            List<TtsPlayer.Sentence> list = new ArrayList<TtsPlayer.Sentence>();
+            for (int i = 0; i < utterances.length(); i++) {
+                JSONObject u = utterances.getJSONObject(i);
+                list.add(new TtsPlayer.Sentence(u.optString("id", ""), u.optString("text", "")));
             }
-        }, call);
+            TtsPlayer player = service.useTtsPlayer();
+            player.setListener(listener);
+            player.speak(list, lang, rate, volume, title, artist, cps);
+            call.resolve();
+        });
     }
 
-    /** Stop speaking and clear the queue. */
+    /** Pause (the sentences are kept: the notification can resume). */
+    @PluginMethod
+    public void pause(final PluginCall call) {
+        withPlayer(call, service -> {
+            if (!PlaybackService.isExoPlayerActive()) {
+                service.getTtsPlayer().pause();
+            }
+            call.resolve();
+        });
+    }
+
+    /** Stop reading and forget the sentences. */
     @PluginMethod
     public void stop(final PluginCall call) {
-        synchronized (this) {
-            // a speak() still waiting for the engine is superseded by stop()
-            for (PluginCall c : pendingCalls) {
-                c.resolve();
-            }
-            pending.clear();
-            pendingCalls.clear();
-            if ((tts != null) && ready) {
-                tts.stop();
-            }
-        }
-        call.resolve();
-    }
-
-    private static List<String> split(String text, int max) {
-        List<String> parts = new ArrayList<String>();
-        String s = (text == null) ? "" : text;
-        while (s.length() > max) {
-            // cut at the last space / comma before the limit, if any
-            int cut = max;
-            for (int i = max; i > max / 2; i--) {
-                char c = s.charAt(i);
-                if ((c == ' ') || (c == '\u3001') || (c == ',')) {
-                    cut = i + 1;
-                    break;
-                }
-            }
-            parts.add(s.substring(0, cut));
-            s = s.substring(cut);
-        }
-        parts.add(s);
-        return parts;
+        withPlayer(call, service -> {
+            service.getTtsPlayer().clear();
+            call.resolve();
+        });
     }
 
     @Override
     protected void handleOnDestroy() {
-        synchronized (this) {
-            if (tts != null) {
-                tts.stop();
-                tts.shutdown();
-                tts = null;
-            }
-            ready = false;
-            pending.clear();
-            pendingCalls.clear();
+        if (controllerFuture != null) {
+            MediaController.releaseFuture(controllerFuture);
+            controllerFuture = null;
         }
         super.handleOnDestroy();
     }

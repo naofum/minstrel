@@ -4539,7 +4539,11 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                         if (_MORender) {
                             _MORender.destroy();
                         }
-                        _MORender = new RB.EPUBReader.TTSRenderer(ttsFragments, this.getBookLanguage(), _options);
+                        var ttsTitle = this.getAssetTitle();
+                        _MORender = new RB.EPUBReader.TTSRenderer(ttsFragments, this.getBookLanguage(), _options, {
+                            'title':  (ttsTitle) ? ttsTitle : this.getTitle(),
+                            'artist': (ttsTitle) ? this.getTitle() : (this.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.DC_CREATOR, true, true) || '')
+                        });
                         _currentRODTTS = true;
                     }
                 }

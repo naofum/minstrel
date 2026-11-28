@@ -270,12 +270,18 @@ RB.EPUBReader.TTSText = {
 // fragments = [ { id, text } ] from RB.EPUBReader.TTSText.prepare()
 // lang      = BCP 47 language of the book (e.g. 'ja', 'en-US')
 // options   = the MediaOverlaysRenderer options (moStateChangedCallback, ...)
+// meta      = { title, artist } shown in the notification / lock screen
 //
-RB.EPUBReader.TTSRenderer = function(fragments, lang, options) {
+// The reading itself is done natively by the TtsPlayer of the PlaybackService
+// (MediaSession): the notification and media buttons can play, pause and move
+// between sentences, and this renderer follows the "tts" events.
+//
+RB.EPUBReader.TTSRenderer = function(fragments, lang, options, meta) {
     var _this        = this;
     var _fragments   = fragments || [];
     var _lang        = lang || '';
     var _options     = options || {};
+    var _meta        = meta || {};
     var _ids         = [];
     var _state       = 'created'; // created => initialized => playing/paused/stopped/completed => destroyed
 
@@ -332,6 +338,13 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options) {
         return null;
     };
 
+    var nativePause = function() {
+        var tts = nativeTts();
+        if (tts) {
+            tts.pause().catch(function() {});
+        }
+    };
+
     var nativeStop = function() {
         _session++;
         var tts = nativeTts();
@@ -353,11 +366,14 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options) {
         for (var i = _currentMOIndex; i < _fragments.length; i++) {
             utterances.push({ 'id': session + ':' + _fragments[i].id, 'text': _fragments[i].text });
         }
-        tts.speak({ 'utterances': utterances, 'lang': _lang, 'rate': _playbackSpeed, 'volume': _volume }).then(function(result) {
-            if ((result) && (result.languageSupported === false) && (!RB.EPUBReader.TTSRenderer.warnedLanguage)) {
-                RB.EPUBReader.TTSRenderer.warnedLanguage = true;
-                RB.App.message('The text-to-speech engine has no voice for this language (' + _lang + '). Install one in the system settings.', RB.App.MessageSeverityEnum.INFO);
-            }
+        tts.speak({
+            'utterances':     utterances,
+            'lang':           _lang,
+            'rate':           _playbackSpeed,
+            'volume':         _volume,
+            'title':          _meta['title']  || '',
+            'artist':         _meta['artist'] || '',
+            'charsPerSecond': _cps
         }).catch(function(err) {
             if (session === _session) {
                 _this.onError(err);
@@ -365,35 +381,74 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options) {
         });
     };
 
+    // index of a sentence id "<session>:<fragment id>" of the current session, or -1
+    var indexOfEventID = function(eventID) {
+        if (typeof eventID !== 'string') {
+            return -1;
+        }
+        var colon = eventID.indexOf(':');
+        if ((colon < 0) || (parseInt(eventID.substring(0, colon), 10) !== _session)) {
+            return -1; // from an older speak()
+        }
+        return _ids.indexOf(eventID.substring(colon + 1));
+    };
+
     this.onNativeEvent = function(ev) {
-        if ((!ev) || (!ev.id) || (_state === 'destroyed')) {
+        if ((!ev) || (_state === 'destroyed')) {
             return;
         }
-        var colon = ev.id.indexOf(':');
-        if ((colon < 0) || (parseInt(ev.id.substring(0, colon), 10) !== _session)) {
-            return; // from an older speak()
+        if (ev.type === 'language') {
+            if (!RB.EPUBReader.TTSRenderer.warnedLanguage) {
+                RB.EPUBReader.TTSRenderer.warnedLanguage = true;
+                RB.App.message('The text-to-speech engine has no voice for this language (' + ev.lang + '). Install one in the system settings.', RB.App.MessageSeverityEnum.INFO);
+            }
+            return;
         }
-        var rest = ev.id.substring(colon + 1);
-        var isPart = (rest.indexOf('#') > -1);
-        var id = isPart ? rest.substring(0, rest.indexOf('#')) : rest;
-        var index = _ids.indexOf(id);
+        if (ev.type === 'fatal') {
+            this.onError(ev.message);
+            return;
+        }
+        var index = indexOfEventID(ev.id);
         if (index < 0) {
             return;
         }
         if (ev.type === 'start') {
-            if ((_state === 'playing') && (index !== _currentMOIndex)) {
+            // also when moved from the notification (next / previous / seek)
+            if (index !== _currentMOIndex) {
                 this.setCurrent(index, true);
             }
-        } else if ((ev.type === 'done') && (!isPart)) {
-            if ((_state === 'playing') && (index === _fragments.length - 1)) {
-                this.onCompletedMO();
+        } else if (ev.type === 'state') {
+            if ((ev.playing) && (_state !== 'playing')) {
+                // resumed from the notification / a media button
+                _state = 'playing';
+                if (_wallClock) {
+                    _wallClock.start();
+                }
+                this.updateCurrentMO();
+                fireState();
+            } else if ((!ev.playing) && (_state === 'playing')) {
+                // paused from the notification, by a phone call, headphones unplugged...
+                this.mirrorPause();
             }
-        } else if (ev.type === 'error') {
-            // skip a sentence the engine cannot say; give up only on the last one
-            if ((!isPart) && (index === _fragments.length - 1) && (_state === 'playing')) {
+        } else if (ev.type === 'ended') {
+            if ((_state === 'playing') || (_state === 'paused')) {
                 this.onCompletedMO();
             }
         }
+    };
+
+    // show the paused state, without calling the native side
+    this.mirrorPause = function() {
+        _state = 'paused';
+        if ((_wallClock) && (_currentMOIndex !== null)) {
+            _wallClock.pause();
+            _wallClock.setPosition(_linear[_currentMOIndex].begin, false);
+        }
+        if ((_moTimerCallback) && (_currentMOIndex !== null)) {
+            _moTimerCallback(_linear[_currentMOIndex].begin);
+        }
+        this.updateCurrentMO();
+        fireState();
     };
 
     this.onError = function(err) {
@@ -482,17 +537,8 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options) {
         if (_state !== 'playing') {
             return;
         }
-        _state = 'paused';
-        nativeStop();
-        if (_wallClock) {
-            _wallClock.pause();
-            _wallClock.setPosition(_linear[_currentMOIndex].begin, false);
-        }
-        if (_moTimerCallback) {
-            _moTimerCallback(_linear[_currentMOIndex].begin);
-        }
-        this.updateCurrentMO();
-        fireState();
+        nativePause();
+        this.mirrorPause();
     };
 
     this.playPause = function() {
