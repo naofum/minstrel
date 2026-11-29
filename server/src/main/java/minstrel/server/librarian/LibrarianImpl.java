@@ -250,6 +250,8 @@ public final class LibrarianImpl {
                 return new FormatHandlerCBZ();
             case "abz":
                 return new FormatHandlerABZ();
+            case "daisy":
+                return new FormatHandlerDAISY();
             default:
                 return null;
         }

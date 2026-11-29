@@ -23,7 +23,9 @@ import java.util.zip.ZipFile;
  * Port of the Android {@code readbeyond-plugin-unzipper}.
  * <p>
  * Supported modes: {@code all}, {@code allNonMedia}, {@code allStructure},
- * {@code selected}, {@code allSmall}, {@code list}. Returns a JSON string
+ * {@code selected}, {@code allSmall}, {@code list}, {@code daisy} (extract the
+ * non-audio files of a DAISY book and write an EPUB 3 structure next to them,
+ * see {@link minstrel.server.librarian.DaisyBook}). Returns a JSON string
  * {@code {"files":{"items":[...]}}} (list of extracted / listed entries).
  */
 public final class UnzipperImpl {
@@ -62,7 +64,22 @@ public final class UnzipperImpl {
 
         List<String> decompressed;
         try {
-            decompressed = unzip(src, dst, mode, args);
+            if ("daisy".equals(mode)) {
+                decompressed = unzip(src, dst, "allNonMedia", args);
+                try (ZipFile zip = minstrel.server.librarian.DaisyBook.openZip(src)) {
+                    minstrel.server.librarian.DaisyBook book = minstrel.server.librarian.DaisyBook.detect(zip);
+                    if (book == null) {
+                        throw new IOException("not a DAISY book: " + srcPath);
+                    }
+                    book.convert(dst);
+                } catch (IOException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new IOException(e);
+                }
+            } else {
+                decompressed = unzip(src, dst, mode, args);
+            }
         } catch (IOException e) {
             // malformed archive or path traversal attempt: return nothing extracted
             decompressed = new ArrayList<>();
@@ -75,6 +92,9 @@ public final class UnzipperImpl {
 
         String[] excludeExtensions = array(args.get("excludeExtensions"));
         String[] extensions = array(args.get("extensions"));
+        if (excludeExtensions == null && "allNonMedia".equals(mode)) {
+            excludeExtensions = DEFAULT_MEDIA_EXTENSIONS;
+        }
         if (extensions == null && "allStructure".equals(mode)) {
             extensions = DEFAULT_STRUCTURE_EXTENSIONS;
         }

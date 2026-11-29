@@ -321,8 +321,8 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options, meta) {
             _totalTime = e;
         }
         _wallClock = new RB.App.WallClock(0, _playbackSpeed, _moTimerCallback, 1, false);
-        if ((window.Capacitor) && (Capacitor.Plugins) && (Capacitor.Plugins.Tts)) {
-            _listener = Capacitor.Plugins.Tts.addListener('tts', function(ev) {
+        if (RB.EPUBReader.TTSRenderer.getEngine()) {
+            _listener = RB.EPUBReader.TTSRenderer.getEngine().addListener('tts', function(ev) {
                 _this.onNativeEvent(ev);
             });
         }
@@ -331,11 +331,9 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options, meta) {
 
     // ---- native ----------------------------------------------------------
 
+    // Android: the native Tts plugin (MediaSession); browser: the Web Speech API
     var nativeTts = function() {
-        if ((window.Capacitor) && (Capacitor.Plugins) && (Capacitor.Plugins.Tts)) {
-            return Capacitor.Plugins.Tts;
-        }
-        return null;
+        return RB.EPUBReader.TTSRenderer.getEngine();
     };
 
     var nativePause = function() {
@@ -763,3 +761,221 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options, meta) {
     this.initialize();
 };
 RB.EPUBReader.TTSRenderer.warnedLanguage = false;
+
+// the text-to-speech engine: the native plugin on Android, else the browser one
+RB.EPUBReader.TTSRenderer.getEngine = function() {
+    if ((window.Capacitor) && (Capacitor.Plugins) && (Capacitor.Plugins.Tts)) {
+        return Capacitor.Plugins.Tts;
+    }
+    if (RB.EPUBReader.BrowserTts.isAvailable()) {
+        return RB.EPUBReader.BrowserTts;
+    }
+    return null;
+};
+
+
+// BROWSER TTS
+//
+// The Web Speech API (speechSynthesis) behind the same interface and events as
+// the native Tts plugin, for the web app on Windows/PC:
+//   speak({utterances: [{id, text}], lang, rate, volume}) reads them one after
+//   the other; pause() stops (the next speak() starts again from a sentence);
+//   stop(); addListener('tts', callback) with the events
+//   {type: 'start', id} / {type: 'state', playing, id} / {type: 'ended', id} /
+//   {type: 'language', lang}.
+// The sentences are spoken one utterance each: long utterances are cut by some
+// browsers (Chrome stops after about 15 seconds).
+RB.EPUBReader.BrowserTts = (function() {
+    var listeners = [];
+    var queue     = [];
+    var index     = 0;
+    var token     = 0;
+    var playing   = false;
+    var options   = {};
+    var voice     = null;
+
+    var synth = function() {
+        return ((typeof window !== 'undefined') && (window.speechSynthesis)) ? window.speechSynthesis : null;
+    };
+
+    // events are asynchronous, as from the native plugin
+    var emit = function(ev) {
+        window.setTimeout(function() {
+            var list = listeners.slice();
+            for (var i = 0; i < list.length; i++) {
+                try {
+                    list[i](ev);
+                } catch (e) {
+                    // nop
+                }
+            }
+        }, 0);
+    };
+
+    var currentID = function() {
+        return ((index >= 0) && (index < queue.length)) ? queue[index].id : null;
+    };
+
+    // the voices are loaded asynchronously by some browsers
+    var voices = function() {
+        return new Promise(function(resolve) {
+            var s = synth();
+            var v = s.getVoices();
+            if ((v) && (v.length > 0)) {
+                resolve(v);
+                return;
+            }
+            var done = false;
+            var finish = function() {
+                if (!done) {
+                    done = true;
+                    resolve(s.getVoices() || []);
+                }
+            };
+            s.addEventListener('voiceschanged', finish, { 'once': true });
+            window.setTimeout(finish, 1500);
+        });
+    };
+
+    // a voice for the language: exact match, then the same primary language;
+    // local voices first (they work offline)
+    var pickVoice = function(list, lang) {
+        if (!lang) {
+            return null;
+        }
+        var l = lang.toLowerCase();
+        var primary = l.split('-')[0];
+        var exact = [], same = [];
+        for (var i = 0; i < list.length; i++) {
+            var vl = (list[i].lang || '').toLowerCase().replace('_', '-');
+            if (vl === l) {
+                exact.push(list[i]);
+            } else if (vl.split('-')[0] === primary) {
+                same.push(list[i]);
+            }
+        }
+        var candidates = (exact.length > 0) ? exact : same;
+        for (var j = 0; j < candidates.length; j++) {
+            if (candidates[j].localService) {
+                return candidates[j];
+            }
+        }
+        return (candidates.length > 0) ? candidates[0] : null;
+    };
+
+    var speakCurrent = function(myToken) {
+        if ((myToken !== token) || (!playing)) {
+            return;
+        }
+        if (index >= queue.length) {
+            playing = false;
+            emit({ 'type': 'ended', 'id': (queue.length > 0) ? queue[queue.length - 1].id : null });
+            return;
+        }
+        var item = queue[index];
+        var u = new SpeechSynthesisUtterance(item.text);
+        if (options.lang) {
+            u.lang = options.lang;
+        }
+        if (voice) {
+            u.voice = voice;
+        }
+        u.rate   = Math.max(0.1, Math.min(10, options.rate || 1));
+        u.volume = Math.max(0, Math.min(1, (options.volume === undefined) ? 1 : options.volume));
+        u.onstart = function() {
+            if (myToken === token) {
+                emit({ 'type': 'start', 'id': item.id });
+            }
+        };
+        u.onend = function() {
+            if (myToken !== token) {
+                return;
+            }
+            index++;
+            speakCurrent(myToken);
+        };
+        u.onerror = function(e) {
+            if (myToken !== token) {
+                return;
+            }
+            var error = (e) ? e.error : '';
+            if ((error === 'interrupted') || (error === 'canceled')) {
+                return;
+            }
+            if (error === 'not-allowed') {
+                // autoplay policy: the first play needs a user gesture
+                playing = false;
+                emit({ 'type': 'state', 'playing': false, 'id': item.id });
+                return;
+            }
+            // skip a sentence the engine cannot say
+            index++;
+            speakCurrent(myToken);
+        };
+        synth().speak(u);
+    };
+
+    return {
+        isAvailable: function() {
+            return (synth() !== null) && (typeof SpeechSynthesisUtterance !== 'undefined');
+        },
+
+        addListener: function(name, callback) {
+            listeners.push(callback);
+            return {
+                'remove': function() {
+                    var i = listeners.indexOf(callback);
+                    if (i > -1) {
+                        listeners.splice(i, 1);
+                    }
+                }
+            };
+        },
+
+        speak: function(o) {
+            token++;
+            var myToken = token;
+            synth().cancel();
+            options = o || {};
+            queue   = options.utterances || [];
+            index   = 0;
+            playing = (queue.length > 0);
+            if (!playing) {
+                return Promise.resolve({});
+            }
+            emit({ 'type': 'state', 'playing': true, 'id': currentID() });
+            return voices().then(function(list) {
+                voice = pickVoice(list, options.lang);
+                if ((!voice) && (options.lang)) {
+                    emit({ 'type': 'language', 'lang': options.lang });
+                }
+                // Chrome may drop a speak() right after cancel()
+                window.setTimeout(function() {
+                    speakCurrent(myToken);
+                }, 50);
+                return {};
+            });
+        },
+
+        pause: function() {
+            if (playing) {
+                playing = false;
+                token++;
+                synth().cancel();
+                emit({ 'type': 'state', 'playing': false, 'id': currentID() });
+            }
+            return Promise.resolve();
+        },
+
+        stop: function() {
+            playing = false;
+            token++;
+            queue = [];
+            index = 0;
+            if (synth()) {
+                synth().cancel();
+            }
+            return Promise.resolve();
+        }
+    };
+})();

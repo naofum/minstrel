@@ -103,3 +103,5 @@ app/src/main/res/xml/config.xml
 # Node / IDE
 node_modules/
 .idea/
+
+server/target/

@@ -445,6 +445,8 @@ RB.App.Timeout = function(duration, callback, startImmediately) {
     };
 
     this.start = function() {
+        // never leave an orphan timer behind (start() while already ticking)
+        window.clearTimeout(_timer);
         _start     = new Date();
         _isTicking = true;
         _timer     = window.setTimeout(_callback, _remaining);
@@ -478,6 +480,10 @@ RB.App.WallClock = function(position, speed, callback, interval, startImmediatel
     var _this      = this;
     
     this.updatePosition = function() {
+        if (!_timer) {
+            // the clock was cleared while a tick was pending
+            return;
+        }
         _timer.clear();
         _position += (_remaining * _speed);
         _remaining = _interval;
