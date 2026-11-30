@@ -165,6 +165,11 @@ RB.Localization.LocalizedStrings.ja = {
     'chkToggleSmartPlay': 'オーディオを自動開始',
 
     'chkToggleTTS': '音声のない本を読み上げる（音声合成）',
+    'chkToggleSkipPagebreak': 'ページ番号を読み飛ばす',
+    'chkToggleSkipNote': '注釈を読み飛ばす',
+    'chkToggleSkipNoteref': '注釈番号を読み飛ばす',
+    'chkToggleSkipSidebar': 'コラム・補足を読み飛ばす',
+    'chkToggleSkipProdnote': '制作者注（図や表の説明など）を読み飛ばす',
     'chkToggleAnimatedScroll': 'アニメーション ページスクロール',
     'chkTogglePreloadPrevNext': '隣接した章のオーディオを事前ロードする',
     'chkToggleOverrideInitialPage': 'オーディオのある最初の章を開く',

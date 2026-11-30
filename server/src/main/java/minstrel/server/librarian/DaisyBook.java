@@ -197,6 +197,7 @@ public final class DaisyBook {
         String smil;     // zip path of the source SMIL
         String doc;      // zip path of the text document
         String frag;     // fragment in doc
+        String type;     // epub:type when skippable (page number, note...), else null
         List<Clip> clips = new ArrayList<Clip>();
     }
 
@@ -234,7 +235,7 @@ public final class DaisyBook {
         String ncc = readText(this.mainPath);
 
         // NCC items with an id: headings (navigation) and other elements (text of audio-only books)
-        Map<String, String[]> nccItems = new HashMap<String, String[]>(); // id -> { tag, text }
+        Map<String, String[]> nccItems = new HashMap<String, String[]>(); // id -> { tag, text, class }
         List<String[]> headings = new ArrayList<String[]>();              // { level, text, smil#frag }
         List<String> smilOrder = new ArrayList<String>();
         Matcher m = Pattern.compile("<(h[1-6]|span|div|p)\\b([^>]*)>(.*?)</\\1\\s*>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(ncc);
@@ -245,7 +246,7 @@ public final class DaisyBook {
             String text = unescape(stripTags(inner)).replaceAll("\\s+", " ").trim();
             String id = a.get("id");
             if (id != null) {
-                nccItems.put(id, new String[]{ tag, text });
+                nccItems.put(id, new String[]{ tag, text, nonNull(a.get("class")) });
             }
             Matcher h = Pattern.compile("<a\\b([^>]*)>", Pattern.CASE_INSENSITIVE).matcher(inner);
             String href = h.find() ? attributes(h.group(1)).get("href") : null;
@@ -316,7 +317,11 @@ public final class DaisyBook {
                     if ((chapterTitle == null) && !text.isEmpty()) {
                         chapterTitle = text;
                     }
-                    body.append('<').append(tag).append(" id=\"").append(escapeAttr(id)).append("\">")
+                    if ((p.type == null) && (item != null)) {
+                        p.type = daisy2ClassType(item[2]);
+                    }
+                    body.append('<').append(tag).append(" id=\"").append(escapeAttr(id)).append('"')
+                        .append((p.type != null) ? (" epub:type=\"" + p.type + "\"") : "").append('>')
                         .append(escapeText(text)).append("</").append(tag).append(">\n");
                     p.doc  = chapter;
                     p.frag = id;
@@ -350,6 +355,7 @@ public final class DaisyBook {
                 String text = readTextOrNull(doc);
                 if (text != null) {
                     writeFile(dstRoot, doc, toUtf8Markup(text));
+                    markDaisy2Classes(text, docs.get(doc));
                 }
             }
         }
@@ -527,6 +533,7 @@ public final class DaisyBook {
         List<int[]> parRanges = new ArrayList<int[]>();     // { start, end } of each <par> in the SMIL text
         List<String[]> textTargets = new ArrayList<String[]>();
 
+        Map<Integer, String> parTypes = skippableParTypes(text);
         Matcher pm = PAR.matcher(text);
         while (pm.find()) {
             String body = pm.group(2);
@@ -544,6 +551,7 @@ public final class DaisyBook {
             p.smil = smil;
             p.doc  = stripFragment(target);
             p.frag = fragmentOf(target);
+            p.type = parTypes.get(pm.start());
             Matcher am = AUDIO.matcher(body);
             while (am.find()) {
                 Map<String, String> a = attributes(am.group(1));
@@ -587,7 +595,167 @@ public final class DaisyBook {
         }
     }
 
+    // ---- skippable structures (page numbers, notes...) ---------------------------------
+
+    private static final Pattern SMIL_TAG    = Pattern.compile("<(/?)(seq|par|text)\\b([^>]*?)(/?)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CUSTOM_TEST = Pattern.compile("<customTest\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern START_TAG   = Pattern.compile("<[A-Za-z][\\w:.\\-]*\\b([^>]*)>");
+
+    /**
+     * Start offset of every <par> of a SMIL file -> its epub:type when skippable (else null):
+     * DAISY 3 customTest on the par or an enclosing seq, DAISY 2.02 system-required
+     * on the par, its text or an enclosing seq.
+     */
+    private static Map<Integer, String> skippableParTypes(String text) {
+        Map<String, String> bookStructs = new HashMap<String, String>(); // customTest id -> bookStruct
+        Matcher cm = CUSTOM_TEST.matcher(text);
+        while (cm.find()) {
+            Map<String, String> a = attributes(cm.group(1));
+            if (a.get("id") != null) {
+                bookStructs.put(a.get("id"), nonNull(a.get("bookStruct")));
+            }
+        }
+        Map<Integer, String> types = new HashMap<Integer, String>();
+        List<String> seqs = new ArrayList<String>(); // type of every open seq (null: not skippable)
+        int currentPar = -1;
+        Matcher m = SMIL_TAG.matcher(text);
+        while (m.find()) {
+            String name = m.group(2).toLowerCase(Locale.ROOT);
+            boolean selfClosing = !m.group(4).isEmpty();
+            if (!m.group(1).isEmpty()) {
+                if ("seq".equals(name) && !seqs.isEmpty()) {
+                    seqs.remove(seqs.size() - 1);
+                } else if ("par".equals(name)) {
+                    currentPar = -1;
+                }
+                continue;
+            }
+            String own = smilSkippableType(attributes(m.group(3)), bookStructs);
+            String inherited = seqs.isEmpty() ? null : seqs.get(seqs.size() - 1);
+            if ("seq".equals(name)) {
+                if (!selfClosing) {
+                    seqs.add((own != null) ? own : inherited);
+                }
+            } else if ("par".equals(name)) {
+                types.put(m.start(), (own != null) ? own : inherited);
+                currentPar = selfClosing ? -1 : m.start();
+            } else if ((currentPar >= 0) && (own != null) && (types.get(currentPar) == null)) {
+                types.put(currentPar, own); // <text system-required="...">
+            }
+        }
+        return types;
+    }
+
+    private static String smilSkippableType(Map<String, String> a, Map<String, String> bookStructs) {
+        String customTest = a.get("customTest");
+        if (customTest != null) {
+            for (String id : customTest.trim().split("\\s+")) {
+                String t = customTestType(id, bookStructs.get(id));
+                if (t != null) {
+                    return t;
+                }
+            }
+        }
+        String required = a.get("system-required");
+        if (required != null) {
+            switch (required.trim().toLowerCase(Locale.ROOT)) {
+                case "pagenumber-on": return "pagebreak";
+                case "footnote-on":   return "note";
+                case "sidebar-on":    return "sidebar";
+                case "prodnote-on":   return "z3998:production";
+                default:              return null;
+            }
+        }
+        return null;
+    }
+
+    // DAISY 3 customTest: by bookStruct, else by the usual ids
+    private static String customTestType(String id, String bookStruct) {
+        if ((bookStruct != null) && !bookStruct.isEmpty()) {
+            switch (bookStruct.toUpperCase(Locale.ROOT)) {
+                case "PAGE_NUMBER":            return "pagebreak";
+                case "NOTE":                   return "note";
+                case "NOTE_REFERENCE":         return "noteref";
+                case "ANNOTATION":             return "annotation";
+                case "SIDEBAR":                return "sidebar";
+                case "OPTIONAL_PRODUCER_NOTE": return "z3998:production";
+                default:                       return null; // e.g. LINE_NUMBER
+            }
+        }
+        switch (id.toLowerCase(Locale.ROOT)) {
+            case "normal": case "front": case "special": case "page": case "pagenum": case "pagenumber":
+                return "pagebreak";
+            case "note": case "footnote": case "endnote": case "rearnote":
+                return "note";
+            case "noteref": case "annoref":
+                return "noteref";
+            case "annotation":
+                return "annotation";
+            case "sidebar":
+                return "sidebar";
+            case "prodnote": case "optional-prodnote":
+                return "z3998:production";
+            default:
+                return null;
+        }
+    }
+
+    // DAISY 2.02 content and NCC: the class of the element
+    private static String daisy2ClassType(String classes) {
+        if (classes == null) {
+            return null;
+        }
+        for (String c : classes.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
+            switch (c) {
+                case "page-normal": case "page-front": case "page-special":
+                    return "pagebreak";
+                case "noteref":
+                    return "noteref";
+                case "footnote": case "note":
+                    return "note";
+                case "sidebar":
+                    return "sidebar";
+                case "prodnote": case "optional-prodnote":
+                    return "z3998:production";
+                default:
+                    break;
+            }
+        }
+        return null;
+    }
+
+    // DAISY 2.02 full text: the pars whose target element has a page number, note... class
+    private static void markDaisy2Classes(String html, List<Par> list) {
+        if (list == null) {
+            return;
+        }
+        Map<String, String> classOfId = new HashMap<String, String>();
+        Matcher m = START_TAG.matcher(html);
+        while (m.find()) {
+            Map<String, String> a = attributes(m.group(1));
+            if ((a.get("id") != null) && (a.get("class") != null)) {
+                classOfId.put(a.get("id"), a.get("class"));
+            }
+        }
+        for (Par p : list) {
+            if ((p.type == null) && (p.frag != null)) {
+                p.type = daisy2ClassType(classOfId.get(p.frag));
+            }
+        }
+    }
+
     // ---- DTBook -> XHTML ------------------------------------------------------------
+
+    private static final Map<String, String> DTBOOK_EPUB_TYPES = new HashMap<String, String>();
+    static {
+        String[][] map = {
+            { "pagenum", "pagebreak" }, { "noteref", "noteref" }, { "annoref", "noteref" }, { "note", "note" },
+            { "annotation", "annotation" }, { "sidebar", "sidebar" }, { "prodnote", "z3998:production" },
+        };
+        for (String[] e : map) {
+            DTBOOK_EPUB_TYPES.put(e[0], e[1]);
+        }
+    }
 
     private static final Map<String, String> DTBOOK_TAGS = new HashMap<String, String>();
     static {
@@ -656,6 +824,10 @@ public final class DaisyBook {
                 }
                 if (!tag.equals(name)) {
                     attrs.append(" class=\"dtb-").append(escapeAttr(name)).append('"');
+                }
+                String epubType = DTBOOK_EPUB_TYPES.get(name);
+                if (epubType != null) {
+                    attrs.append(" epub:type=\"").append(epubType).append('"');
                 }
                 String lang = parser.getAttributeValue("http://www.w3.org/XML/1998/namespace", "lang");
                 if (lang != null) {
@@ -870,7 +1042,7 @@ public final class DaisyBook {
                 }
             }
             audios.add(c.audio);
-            s.append("<par id=\"p").append(i + 1).append("\"><text src=\"").append(escapeAttr(docHref)).append('#').append(escapeAttr(p.frag))
+            s.append("<par id=\"p").append(i + 1).append('"').append((p.type != null) ? (" epub:type=\"" + p.type + "\"") : "").append("><text src=\"").append(escapeAttr(docHref)).append('#').append(escapeAttr(p.frag))
              .append("\"/><audio src=\"").append(escapeAttr(relative(dir, c.audio))).append("\" clipBegin=\"").append(seconds(c.begin)).append('"');
             if (end >= 0) {
                 s.append(" clipEnd=\"").append(seconds(end)).append('"');
@@ -935,7 +1107,7 @@ public final class DaisyBook {
     private String xhtml(String title, String body) {
         String lang = this.language.isEmpty() ? "" : (" xml:lang=\"" + escapeAttr(this.language) + "\" lang=\"" + escapeAttr(this.language) + "\"");
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-             + "<html xmlns=\"http://www.w3.org/1999/xhtml\"" + lang + ">\n"
+             + "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"" + lang + ">\n"
              + "<head><meta charset=\"UTF-8\"/><title>" + escapeText(title) + "</title></head>\n"
              + "<body>\n" + body + "\n</body>\n</html>\n";
     }

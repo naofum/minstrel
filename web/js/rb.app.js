@@ -106,6 +106,15 @@ RB.App.message = function(msg, severity) {
 // but the default values are stored only if the corresponding key
 // is not present in the local storage already
 RB.App.setDefaultValues = function() {
+    // the single "skip page numbers and notes" switch became one switch per kind
+    var oldSkip = RB.Storage.get(RB.Storage.Keys.EPUB_SKIP_SKIPPABLE);
+    if ((oldSkip !== null) && (RB.Storage.get(RB.Storage.Keys.EPUB_SKIP_PAGEBREAK) === null)) {
+        var skip = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_SKIPPABLE);
+        var skipKeys = [ 'EPUB_SKIP_PAGEBREAK', 'EPUB_SKIP_NOTE', 'EPUB_SKIP_NOTEREF', 'EPUB_SKIP_SIDEBAR', 'EPUB_SKIP_PRODNOTE' ];
+        for (var s = 0; s < skipKeys.length; s++) {
+            RB.Storage.set(RB.Storage.Keys[skipKeys[s]], skip);
+        }
+    }
     for (var key in RB.Config.defaultValues) {
         if (RB.Storage.get(key) === null) {
             // apply defaults the first time the app is run

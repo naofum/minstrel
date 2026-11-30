@@ -21,6 +21,137 @@ var RB = RB || {};
 RB.EPUBReader = RB.EPUBReader || {};
 
 
+// SKIPPABLE STRUCTURES
+//
+// Page numbers, notes, note references, sidebars and producer notes are not
+// read aloud (neither by Media Overlays nor by TTS), each kind according to
+// its own setting. They are recognized by epub:type (EPUB 3 Media Overlays
+// skippability; any vocabulary prefix such as "z3998:" is ignored) or by the
+// DPUB-ARIA role.
+//
+// categories = { 'pagebreak': true, 'note': false, ... } (the kinds to skip);
+// when omitted, every kind is skipped.
+RB.EPUBReader.Skippable = {
+    OPS_NS: 'http://www.idpf.org/2007/ops',
+    // epub:type -> category
+    TYPES:  { 'pagebreak': 'pagebreak',
+              'noteref': 'noteref', 'annoref': 'noteref',
+              'note': 'note', 'footnote': 'note', 'endnote': 'note', 'rearnote': 'note',
+              'footnotes': 'note', 'endnotes': 'note', 'rearnotes': 'note', 'annotation': 'note',
+              'sidebar': 'sidebar', 'marginalia': 'sidebar', 'practice': 'sidebar', 'help': 'sidebar',
+              'production': 'prodnote' },
+    // DPUB-ARIA role -> category
+    ROLES:  { 'doc-pagebreak': 'pagebreak', 'doc-noteref': 'noteref',
+              'doc-footnote': 'note', 'doc-endnote': 'note', 'doc-endnotes': 'note' },
+    CATEGORIES: [ 'pagebreak', 'note', 'noteref', 'sidebar', 'prodnote' ],
+
+    // at least one kind is skipped
+    anyEnabled: function(categories) {
+        var S = RB.EPUBReader.Skippable;
+        if (!categories) {
+            return false;
+        }
+        for (var i = 0; i < S.CATEGORIES.length; i++) {
+            if (categories[S.CATEGORIES[i]] === true) {
+                return true;
+            }
+        }
+        return false;
+    },
+
+    isEnabled: function(category, categories) {
+        return (!!category) && ((!categories) || (categories[category] === true));
+    },
+
+    // types: epub:type values separated by spaces
+    isSkippableTypes: function(types, categories) {
+        var S = RB.EPUBReader.Skippable;
+        if (!types) {
+            return false;
+        }
+        var list = String(types).split(/\s+/);
+        for (var i = 0; i < list.length; i++) {
+            var t = list[i].toLowerCase();
+            var colon = t.lastIndexOf(':');
+            if (colon > -1) {
+                t = t.substring(colon + 1);
+            }
+            if ((S.TYPES.hasOwnProperty(t)) && (S.isEnabled(S.TYPES[t], categories))) {
+                return true;
+            }
+        }
+        return false;
+    },
+
+    isSkippableElement: function(el, categories) {
+        var S = RB.EPUBReader.Skippable;
+        if ((!el) || (el.nodeType !== 1) || (!el.getAttribute)) {
+            return false;
+        }
+        var types = (el.getAttributeNS) ? el.getAttributeNS(S.OPS_NS, 'type') : null;
+        if (!types) {
+            types = el.getAttribute('epub:type');
+        }
+        if (S.isSkippableTypes(types, categories)) {
+            return true;
+        }
+        var role = el.getAttribute('role');
+        if (role) {
+            var roles = role.toLowerCase().split(/\s+/);
+            for (var i = 0; i < roles.length; i++) {
+                if ((S.ROLES.hasOwnProperty(roles[i])) && (S.isEnabled(S.ROLES[roles[i]], categories))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    },
+
+    // the element or one of its ancestors is skippable
+    isInSkippable: function(el, categories) {
+        for (var e = el; (e) && (e.nodeType === 1); e = e.parentNode) {
+            if (RB.EPUBReader.Skippable.isSkippableElement(e, categories)) {
+                return true;
+            }
+        }
+        return false;
+    },
+
+    findByID: function(doc, id) {
+        if ((!doc) || (!id)) {
+            return null;
+        }
+        var el = (doc.getElementById) ? doc.getElementById(id) : null;
+        if (!el) {
+            try {
+                el = doc.querySelector('[id="' + String(id).replace(/["\\]/g, '\\$&') + '"]');
+            } catch (e) {
+                el = null;
+            }
+        }
+        return el;
+    },
+
+    // the Media Overlays fragments of an asset without the skippable ones:
+    // skippable <par>/<seq> in the SMIL, or skippable target in the XHTML
+    filterMO: function(data, ids, doc, categories) {
+        var S = RB.EPUBReader.Skippable;
+        var out = { 'data': [], 'ids': [] };
+        for (var i = 0; i < data.length; i++) {
+            var skip = S.isSkippableTypes(data[i].epub_type, categories);
+            if ((!skip) && (ids[i])) {
+                skip = S.isInSkippable(S.findByID(doc, ids[i]), categories);
+            }
+            if (!skip) {
+                out.data.push(data[i]);
+                out.ids.push(ids[i]);
+            }
+        }
+        return out;
+    }
+};
+
+
 // SENTENCES
 //
 // Each sentence gets the id "rb-tts-N" (N in document order, stable for a
@@ -73,7 +204,7 @@ RB.EPUBReader.TTSText = {
     },
 
     // collect text nodes, <ruby> atoms and boundaries in document order
-    collectAtoms: function(root) {
+    collectAtoms: function(root, skipCategories) {
         var atoms = [];
         var T = RB.EPUBReader.TTSText;
         var walk = function(node) {
@@ -85,6 +216,14 @@ RB.EPUBReader.TTSText = {
                 } else if (c.nodeType === 1) {
                     var tag = c.tagName.toLowerCase();
                     if (T.SKIP_TAGS[tag]) {
+                        continue;
+                    }
+                    if ((skipCategories) && (RB.EPUBReader.Skippable.isSkippableElement(c, skipCategories))) {
+                        // page number, note... : not read; a block (e.g. a note) ends the
+                        // sentence, an inline one (e.g. a note reference) does not
+                        if (T.BLOCK_TAGS[tag]) {
+                            atoms.push({ 'kind': 'break' });
+                        }
                         continue;
                     }
                     if (tag === 'ruby') {
@@ -112,12 +251,13 @@ RB.EPUBReader.TTSText = {
 
     // split the content of root into sentences, wrap them, and return
     // [ { 'id': 'rb-tts-N', 'text': spoken text } ]
-    prepare: function(root) {
+    // skipCategories: the kinds of skippable structures not to read (null: read everything)
+    prepare: function(root, skipCategories) {
         var T = RB.EPUBReader.TTSText;
         if (!root) {
             return [];
         }
-        var atoms = T.collectAtoms(root);
+        var atoms = T.collectAtoms(root, (RB.EPUBReader.Skippable.anyEnabled(skipCategories)) ? skipCategories : null);
 
         // build sentences as lists of pieces
         var sentences = [];

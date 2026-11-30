@@ -165,6 +165,11 @@ RB.Localization.LocalizedStrings.es = {
     'chkToggleSmartPlay': 'Comienzo automático de audio',
 
     'chkToggleTTS': 'Read aloud books without audio (text-to-speech)',
+    'chkToggleSkipPagebreak': 'Skip page numbers',
+    'chkToggleSkipNote': 'Skip notes',
+    'chkToggleSkipNoteref': 'Skip note references',
+    'chkToggleSkipSidebar': 'Skip sidebars',
+    'chkToggleSkipProdnote': 'Skip producer notes (e.g. descriptions of images)',
     'chkToggleAnimatedScroll': 'La página de desplazamiento Animados',
     'chkTogglePreloadPrevNext': 'Audio precarga para capítulos adyacentes',
     'chkToggleOverrideInitialPage': 'Abrir en el primer capítulo con audio',

@@ -925,19 +925,20 @@ RB.Format.SMIL = RB.Format.SMIL || {};
     @param {float} audio_clipBegin - The clipBegin attribute, in seconds. Never `null`.
     @param {float} audio_clipEnd - The clipEnd attribute, in second. The special value `-1` means that this fragment must play until the end of the audio file. Never `null`.
 */
-RB.Format.SMIL.SMILFragment = RB.Format.SMIL.SMILFragment || function(text_src, text_src_anchor, audio_src, audio_clipBegin, audio_clipEnd) {
+RB.Format.SMIL.SMILFragment = RB.Format.SMIL.SMILFragment || function(text_src, text_src_anchor, audio_src, audio_clipBegin, audio_clipEnd, epub_type) {
     this.text_src        = text_src;
     this.text_src_anchor = text_src_anchor;
     this.audio_src       = audio_src;
     this.audio_clipBegin = audio_clipBegin;
     this.audio_clipEnd   = audio_clipEnd;
+    this.epub_type       = epub_type || ''; // epub:type of the <par> and of its <seq> ancestors (skippability)
 };
 /**
     Populate the instance variables by parsing the given object.
     @param {object} obj - A dictionary (i.e., { key1: value1, key2: value2, ... }). 
 */
 RB.Format.SMIL.SMILFragment.prototype.loadFromObject = function(obj) {
-    var instance_vars = [ "text_src", "text_src_anchor", "audio_src", "audio_clipBegin", "audio_clipEnd" ];
+    var instance_vars = [ "text_src", "text_src_anchor", "audio_src", "audio_clipBegin", "audio_clipEnd", "epub_type" ];
     if (obj) {
         for (var i = 0; i < instance_vars.length; i++) {
             var key = instance_vars[i];
@@ -946,6 +947,26 @@ RB.Format.SMIL.SMILFragment.prototype.loadFromObject = function(obj) {
             }
         }
     }
+};
+/**
+    The epub:type values of a SMIL element and of its ancestors, up to stop (excluded),
+    separated by spaces.
+    @param {Element} element - The SMIL element (e.g., a `<par>`).
+    @param {Element} stop - The ancestor where to stop (e.g., the SMIL `<body>`).
+    @returns {string}
+*/
+RB.Format.SMIL.epubTypesOf = function(element, stop) {
+    var types = [];
+    for (var e = element; (e) && (e !== stop) && (e.nodeType === 1); e = e.parentNode) {
+        var t = (e.getAttributeNS) ? e.getAttributeNS("http://www.idpf.org/2007/ops", "type") : null;
+        if (!t) {
+            t = e.getAttribute("epub:type");
+        }
+        if (t) {
+            types.push(t);
+        }
+    }
+    return types.join(" ");
 };
 
 
@@ -2757,8 +2778,9 @@ RB.Format.EPUB.EPUB.prototype.parseMediaOverlaysOfRODItem = function(rodItem, ma
     Currently, only SMIL files with <par> elements
     having both the <text> and <audio> children are supported.
     In other words, embedded media (i.e., no <text> child) are not supported.
-    Moreover, escapability/skippability (i.e., managing epub:type attributes)
-    are not supported.
+    Skippability: the epub:type of each `<par>` and of its `<seq>` ancestors
+    is kept in SMILFragment.epub_type (the reader drops the skippable fragments).
+    Escapability is not supported.
 
     @todo support generic structure of SMIL files
     @private
@@ -2874,7 +2896,7 @@ RB.Format.EPUB.EPUB.prototype.parseSMILFile = function(manifest_id, r_text_src) 
 
                                     // push data
                                     processed_pars += 1;
-                                    smil_data.push(new RB.Format.SMIL.SMILFragment(f_text_src, f_text_src_anchor, f_audio_src, f_audio_clipBegin, f_audio_clipEnd));
+                                    smil_data.push(new RB.Format.SMIL.SMILFragment(f_text_src, f_text_src_anchor, f_audio_src, f_audio_clipBegin, f_audio_clipEnd, RB.Format.SMIL.epubTypesOf(pars[i], smil_body[0])));
 
                                 } else {
                                     // audio.length !== 1 => malformed!!!

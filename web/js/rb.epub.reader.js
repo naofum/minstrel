@@ -1250,6 +1250,7 @@ RB.EPUBReader.unzipCompleted = function() {
     options['renderedCallback']                = RB.EPUBReader.onAssetRendered;
     options['renderToElementID']               = RB.EPUBReader.UI.divContentColumn;
     options['ttsEnabled']                      = RB.EPUBReader.ttsEnabled;
+    options['skipCategories']                  = RB.EPUBReader.skipCategories;
     options['daisy']                           = ((RB.EPUBReader.item) && (RB.EPUBReader.item['mainFormat'] === RB.Plugins.Format.formatNames.DAISY));
     options['customCSSFileName']               = RB.EPUBReader.customCSSFileName;
     options['skipNonLinear']                   = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_NON_LINEAR);
@@ -1649,6 +1650,13 @@ RB.EPUBReader.loadVariables = function() {
     RB.EPUBReader.showFirstTimePopup             = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SHOW_FIRST_TIME_POPUP);
     RB.EPUBReader.autoStartAudio                 = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SMART_PLAY);
     RB.EPUBReader.ttsEnabled                     = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_TTS_ENABLED);
+    RB.EPUBReader.skipCategories                 = {
+        'pagebreak': RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_PAGEBREAK),
+        'note':      RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_NOTE),
+        'noteref':   RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_NOTEREF),
+        'sidebar':   RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_SIDEBAR),
+        'prodnote':  RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_SKIP_PRODNOTE)
+    };
     RB.EPUBReader.addLinkExtra                   = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ADD_LINK_EXTRA);
     RB.EPUBReader.openNoteLinksInBottomPanel     = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ENABLE_FOOTNOTE_LINKS);
     RB.EPUBReader.openParallelLinksInBottomPanel = RB.Storage.isAppParameterTrue(RB.Storage.Keys.EPUB_ENABLE_TRANSLATION_LINKS);
@@ -3688,6 +3696,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
     var _currentRODMOPrepared           = false;
     var _currentRODMOValid              = false;
     var _currentRODTTS                  = false; // current asset is read aloud with TTS (no Media Overlays)
+    var _currentRODAllSkipped           = false; // current asset has Media Overlays, but only skippable ones
     
     var _goToTriggeredByUser            = null;
     
@@ -4132,6 +4141,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         _currentRODMOPrepared       = false;
         _currentRODMOValid          = false;
         _currentRODTTS              = false;
+        _currentRODAllSkipped       = false;
         
         // set current position
         var index = _epubData.getROD().getRODIndexByHref(assetHref);
@@ -4145,8 +4155,34 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                 RB.App.message('The SMIL file associated with this chapter is malformed or it has an unsupported structure (e.g., no <audio> element).', RB.App.MessageSeverityEnum.INFO);
             }
             
-            // prepare MO if needed
+            // read the asset (its XHTML also tells which MO fragments are skippable)
+            var assetFullPath  = RB.App.joinPaths([_epubDirectory, _currentRODHref]);
+            var assetXMLObject = RB.Utilities.loadXHTMLFile(assetFullPath);
+            if (!assetXMLObject) {
+                // not readable at all: do not leave the spinner running forever
+                if (_MORender) {
+                    _MORender.destroy();
+                    _MORender = null;
+                }
+                if (_options['showSpinner']) {
+                    RB.UI.showSpinner(false);
+                }
+                RB.App.message('The XHTML file of this chapter cannot be read: ' + _currentRODHref, RB.App.MessageSeverityEnum.ERROR);
+                return;
+            }
+            
+            // the MO fragments to play (without page numbers, notes... if so set)
+            var moData = null;
             if (_currentROD.valid_mo === true) {
+                moData = { 'data': _currentROD.smil_data, 'ids': _currentROD.smil_ids };
+                if (RB.EPUBReader.Skippable.anyEnabled(_options['skipCategories'])) {
+                    moData = RB.EPUBReader.Skippable.filterMO(moData.data, moData.ids, assetXMLObject, _options['skipCategories']);
+                    _currentRODAllSkipped = (moData.data.length === 0);
+                }
+            }
+            
+            // prepare MO if needed
+            if ((moData) && (moData.data.length > 0)) {
                 _options['moInitCallback'] = function() {
                     _currentRODMOPrepared = true;
                     _currentRODMOValid    = true;
@@ -4163,7 +4199,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                     _this.render();
                 };
                 
-                _MORender = new RB.EPUBReader.MediaOverlaysRenderer(_assetManager, _currentROD.audio_src, _currentROD.smil_data, _currentROD.smil_ids, _options);
+                _MORender = new RB.EPUBReader.MediaOverlaysRenderer(_assetManager, _currentROD.audio_src, moData.data, moData.ids, _options);
             } else {
                 if (_MORender) {
                     _MORender.destroy();
@@ -4186,17 +4222,7 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             // clean cache of extracted assets, if needed
             _assetManager.cleanExtractedAssetsCache();
             
-            // read asset and render it
-            var assetFullPath  = RB.App.joinPaths([_epubDirectory, _currentRODHref]);
-            var assetXMLObject = RB.Utilities.loadXHTMLFile(assetFullPath);
-            if (!assetXMLObject) {
-                // not readable at all: do not leave the spinner running forever
-                if (_options['showSpinner']) {
-                    RB.UI.showSpinner(false);
-                }
-                RB.App.message('The XHTML file of this chapter cannot be read: ' + _currentRODHref, RB.App.MessageSeverityEnum.ERROR);
-                return;
-            }
+            // render the asset
             this.renderAsset(assetFullPath, assetXMLObject);
         } else {
             // index not found => throw "404" error?
@@ -4589,8 +4615,8 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
 
                 // no Media Overlays: read the text aloud with TTS
                 _currentRODTTS = false;
-                if ((!_currentRODMOValid) && (_options['ttsEnabled']) && (this.getCurrentAssetRenditionLayout() !== 'pre-paginated')) {
-                    var ttsFragments = RB.EPUBReader.TTSText.prepare(RB.UI.getElement(id)[0]);
+                if ((!_currentRODMOValid) && (!_currentRODAllSkipped) && (_options['ttsEnabled']) && (this.getCurrentAssetRenditionLayout() !== 'pre-paginated')) {
+                    var ttsFragments = RB.EPUBReader.TTSText.prepare(RB.UI.getElement(id)[0], _options['skipCategories']);
                     if (ttsFragments.length > 0) {
                         if (_MORender) {
                             _MORender.destroy();

@@ -522,6 +522,11 @@ RB.Config.defaultValues[RB.Storage.Keys.EPUB_HIGHLIGHT_STYLE]                   
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_BACKGROUND_AUDIO]                  = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SMART_PLAY]                        = false;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_TTS_ENABLED]                       = true;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_PAGEBREAK]                    = true;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_NOTE]                         = true;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_NOTEREF]                      = true;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_SIDEBAR]                      = true;
+RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_PRODNOTE]                     = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_PRELOAD_PREV_NEXT]                 = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SHOW_WARNING_ON_NOT_AUDIOEBOOK]    = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SHOW_FIRST_TIME_POPUP]             = true;
