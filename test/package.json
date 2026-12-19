@@ -7,6 +7,6 @@
     "test": "node regression.js"
   },
   "dependencies": {
-    "puppeteer-core": "^24.0.0"
+    "puppeteer-core": "^26.3.0"
   }
 }
