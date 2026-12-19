@@ -305,9 +305,10 @@ public final class DaisyBook {
                     if ((chapterTitle == null) && !text.isEmpty()) {
                         chapterTitle = text;
                     }
-                    if ((p.type == null) && (item != null)) {
-                        p.type = daisy2ClassType(item[2]);
-                    }
+                    // Audio-only DAISY 2.02 (audioNCC): the NCC page entries are audio
+                    // segment anchors, not page numbers read as text. Marking them
+                    // epub:type="pagebreak" makes the reader's default skip categories
+                    // drop every fragment of a chapter, leaving the play button dead.
                     body.append('<').append(tag).append(" id=\"").append(escapeAttr(id)).append('"')
                         .append((p.type != null) ? (" epub:type=\"" + p.type + "\"") : "").append('>')
                         .append(escapeText(text)).append("</").append(tag).append(">\n");
