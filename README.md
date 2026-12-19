@@ -26,7 +26,7 @@
 minstrel/
   server/   Windows/PC 開発用の Java 21（Maven）バックエンド（JDK HttpServer）
   web/      共通の画面。すべてのプラットフォームが使う唯一のソース
-  android/  Capacitor 8 の Android アプリ（パッケージ com.github.naofum.minstrel）
+  android/  Capacitor 9 の Android アプリ（パッケージ com.github.naofum.minstrel）
   test/     エンドツーエンドの回帰テスト（Puppeteer）
   data/     実行時のデータとサンプルの本（minstrel/...）
   docs/     設計メモなど
@@ -249,7 +249,7 @@ $ npm test
 
 ### Android（`android/`）
 
-* [Capacitor 8][capacitor] - Apache 2.0
+* [Capacitor 9][capacitor] - Apache 2.0
 * [androidx.media3 / ExoPlayer][media3] 1.11.0 - 音声の再生と MediaSession
 * [Apache Commons Compress][commons_compress] 1.28.0 - Apache 2.0（ZIP をその場で読む）
 * Android の TextToSpeech - 読み上げ
