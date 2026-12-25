@@ -21,6 +21,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // kyukana (old kana usage converter for text-to-speech)
+        maven { url 'https://jitpack.io' }
     }
 }
 

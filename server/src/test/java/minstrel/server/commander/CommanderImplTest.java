@@ -79,6 +79,25 @@ class CommanderImplTest {
     }
 
     @Test
+    void kyukanaDetectAndConvert() throws IOException {
+        File data = dataRoot();
+        File web = webRoot();
+        String oldText = "私はさう思ひますが、彼は違ふと言つてゐました。";
+        String newText = "私はそう思いますが、彼は違うと言っていました。";
+        String detectOld = "{\"text\":\"" + oldText + "\"}";
+        String detectNew = "{\"text\":\"" + newText + "\"}";
+        assertEquals("KYUKANA", success(web, data, commander("kyukanaDetect", detectOld)));
+        assertEquals("GENDAI", success(web, data, commander("kyukanaDetect", detectNew)));
+        assertEquals("UNKNOWN", success(web, data, commander("kyukanaDetect", "{\"text\":\"今日は雨。\"}")));
+        String opt = "{\"texts\":[\"" + oldText + "\",\"\",\"こゝろ\"]}";
+        List<?> converted = (List<?>) Json.parse(success(web, data, commander("kyukanaConvert", opt)));
+        assertEquals(3, converted.size());
+        assertEquals("私はそう思いますが、彼は違うと言っていました。", converted.get(0));
+        assertEquals("", converted.get(1));
+        assertEquals("こころ", converted.get(2));
+    }
+
+    @Test
     void checkFileExists() throws IOException {
         File data = dataRoot();
         File web = webRoot();

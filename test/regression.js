@@ -449,6 +449,61 @@ async function main() {
         });
         check('producer delete asks confirmation then clears all marks', prodDelete.stillThere >= 1 && prodDelete.after === 0 && prodDelete.confirmText.length > 0, JSON.stringify(prodDelete));
 
+        // ---- old kana usage conversion for TTS (kyukana) ---------------
+        console.log('[kyukana]');
+        await openBook('旧かな文テスト');
+        let kyukanaStyle = null;
+        for (let i = 0; i < 15 && !kyukanaStyle; i++) {
+            kyukanaStyle = await safe(() => (RB.EPUBReader.epubPlayer) ? RB.EPUBReader.epubPlayer.getKyukanaStyle() : null);
+            if (!kyukanaStyle) { await new Promise((r) => setTimeout(r, 500)); }
+        }
+        check('kyukana detects old kana usage on open', kyukanaStyle === 'KYUKANA', '' + kyukanaStyle);
+        let kyukanaLoc = null;
+        for (let i = 0; i < 20; i++) {
+            kyukanaLoc = await safe(() => {
+                const p = RB.EPUBReader.epubPlayer;
+                if (!p || !p.isCurrentAssetTTS()) { return null; }
+                p.playFromMOFragment('rb-tts-0', false);
+                return p.getPlaybackLocation();
+            });
+            if (kyukanaLoc && kyukanaLoc.text) { break; }
+            await new Promise((r) => setTimeout(r, 500));
+        }
+        check('kyukana converts the spoken TTS text', kyukanaLoc && kyukanaLoc.text === '私はそう思いますが、彼は違うと言っていました。', kyukanaLoc ? kyukanaLoc.text : 'null');
+        check('kyukana keeps the displayed text in sourceText', kyukanaLoc && kyukanaLoc.sourceText === '私はさう思ひますが、彼は違ふと言つてゐました。', kyukanaLoc ? kyukanaLoc.sourceText : 'null');
+        const kyukanaSpeak = await safe(() => {
+            const orig = RB.EPUBReader.BrowserTts.speak;
+            let captured = null;
+            RB.EPUBReader.BrowserTts.speak = function(o) {
+                if (o && o.utterances && o.utterances.length > 0) { captured = o.utterances[0].text; }
+                return Promise.resolve({});
+            };
+            const ok = RB.EPUBReader.epubPlayer.repeatCurrent();
+            RB.EPUBReader.epubPlayer.stop();
+            RB.EPUBReader.BrowserTts.speak = orig;
+            return { ok: ok, captured: captured };
+        });
+        check('kyukana sends converted text to the TTS engine', kyukanaSpeak.captured === '私はそう思いますが、彼は違うと言っていました。', kyukanaSpeak.captured);
+        await page.screenshot({ path: SHOTS + '/07-kyukana.png' });
+
+        // setting off: no detection, no conversion
+        await safe(() => { localStorage.setItem('app_reader_tts_kyukana_key', 'false'); });
+        await openBook('旧かな文テスト');
+        let kyukanaOff = null;
+        for (let i = 0; i < 20; i++) {
+            kyukanaOff = await safe(() => {
+                const p = RB.EPUBReader.epubPlayer;
+                if (!p || !p.isCurrentAssetTTS()) { return null; }
+                p.playFromMOFragment('rb-tts-0', false);
+                const loc = p.getPlaybackLocation();
+                return { style: p.getKyukanaStyle(), text: loc ? loc.text : null };
+            });
+            if (kyukanaOff && kyukanaOff.text) { break; }
+            await new Promise((r) => setTimeout(r, 500));
+        }
+        check('kyukana setting off skips detection and conversion', kyukanaOff && kyukanaOff.style === null && kyukanaOff.text === '私はさう思ひますが、彼は違ふと言つてゐました。', JSON.stringify(kyukanaOff));
+        await safe(() => { localStorage.setItem('app_reader_tts_kyukana_key', 'true'); });
+
         // ---- cbz ------------------------------------------------------
         console.log('[cbz reader]');
         await openBook('Sample Comic');
@@ -470,6 +525,11 @@ async function main() {
         console.log('[color picker]');
         await page.goto(BASE + '/epub.settings.html', { waitUntil: 'networkidle2' });
         await new Promise((r) => setTimeout(r, 2500));
+        const kyukanaSetting = await safe(() => {
+            const cb = document.getElementById('inpchkToggleKyukana');
+            return { exists: !!cb, checked: cb ? cb.checked : null };
+        });
+        check('epub settings has kyukana toggle on by default', kyukanaSetting.exists && kyukanaSetting.checked === true, JSON.stringify(kyukanaSetting));
         await safe(() => { const b = document.getElementById('optPreferencesDialogBackColor'); if (b) b.click(); });
         await new Promise((r) => setTimeout(r, 400));
         const spectrum = await safe(() => ({

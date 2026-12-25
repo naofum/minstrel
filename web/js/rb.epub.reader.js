@@ -3783,6 +3783,12 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
     var _patchedCSS                     = [];
     var _onload                         = false;
     
+    // text-to-speech preparation in render() is asynchronous when the book
+    // uses old kana usage (kyukana conversion through the bridge)
+    var _renderSession                  = 0;        // invalidates pending async preparations
+    var _kyukanaStyle                   = null;     // 'PENDING' | 'KYUKANA' | 'GENDAI' | 'UNKNOWN' | null
+    var _kyukanaWaiters                 = [];       // callbacks waiting for the kana style detection
+    
     if (!('mode' in _options)) {
         _options['mode'] = '1';
     }
@@ -3811,6 +3817,65 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         _options['treatNonLinearAsCulDeSac'] = false;
     }
     
+    // run callback once the kana style detection (if any) is finished
+    var whenKyukanaReady = function(callback) {
+        if (_kyukanaStyle === 'PENDING') {
+            _kyukanaWaiters.push(callback);
+        } else {
+            callback();
+        }
+    };
+    
+    // Kana style (old kana usage) detection for text-to-speech: sample the
+    // beginning of the book and ask kyukana through the Commander bridge.
+    // Only Japanese books, only when the setting is on; the result is kept
+    // for this reading session.
+    var detectKyukanaStyle = function() {
+        _kyukanaStyle   = null;
+        _kyukanaWaiters = [];
+        if ((!RB.Kyukana) || (!RB.Kyukana.isEnabled())) {
+            return;
+        }
+        var lang = '';
+        try {
+            lang = _epubData.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.DC_LANGUAGE, true, true) || '';
+        } catch (e) {
+            lang = '';
+        }
+        lang = ('' + lang).toLowerCase();
+        if (!/^ja(?:$|[-_])/.test(lang)) {
+            return;
+        }
+        var hrefs = [];
+        var rod   = _epubData.getROD().rod;
+        for (var i = 0; i < rod.length; i++) {
+            if ((rod[i].linear === false) || (!rod[i].text_src)) {
+                continue;
+            }
+            hrefs.push(rod[i].text_src);
+        }
+        var sample = RB.Kyukana.collectSample(_epubDirectory, hrefs, RB.Kyukana.SAMPLE_LENGTH);
+        if ((!sample) || (sample.length < RB.Kyukana.MIN_SAMPLE_LENGTH)) {
+            return;
+        }
+        _kyukanaStyle = 'PENDING';
+        RB.Kyukana.detect(sample, function(style) {
+            if (_kyukanaStyle !== 'PENDING') {
+                return;
+            }
+            _kyukanaStyle = ((style === 'KYUKANA') || (style === 'GENDAI')) ? style : 'UNKNOWN';
+            var waiters = _kyukanaWaiters;
+            _kyukanaWaiters = [];
+            for (var k = 0; k < waiters.length; k++) {
+                try {
+                    waiters[k]();
+                } catch (e) {
+                    // nop
+                }
+            }
+        });
+    };
+    
     this.initialize = function() {
         var onUnzipped = function() {
             // parse EPUB data
@@ -3823,6 +3888,9 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                 _options['skipNonLinear'] = true;
                 _options['treatNonLinearAsCulDeSac'] = true;
             }
+            
+            // old kana usage? (sampled from the beginning of the book)
+            detectKyukanaStyle();
 
             // hide spinner
             if (_options['showSpinner']) {
@@ -4118,10 +4186,17 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
     
     // release the native audio players (stop() only stops the current one)
     this.destroy = function() {
+        _renderSession++;
         if (_MORender) {
             _MORender.destroy();
             _MORender = null;
         }
+    };
+    
+    // kana style of this book ('KYUKANA' | 'GENDAI' | 'UNKNOWN'), or null if
+    // not detected (not Japanese, setting off, too little text, or pending)
+    this.getKyukanaStyle = function() {
+        return (_kyukanaStyle === 'PENDING') ? null : _kyukanaStyle;
     };
     
     this.playPause = function() {
@@ -4241,6 +4316,9 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
         }
 
         // load new ROD
+        
+        // invalidate a pending asynchronous (kyukana) TTS preparation of the previous chapter
+        _renderSession++;
         
         // show spinner
         if (_options['showSpinner']) {
@@ -4727,61 +4805,103 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                 RB.UI.getElement(id).html(_renderSource);
                 _renderSource = '';
                 _renderWhenAllCSSArePatched = false;
+                var self    = this;
+                var session = ++_renderSession;
+
+                // prepare MO (or TTS) but do not start it, then call renderedCallback
+                var finishRender = function() {
+                    if (session !== _renderSession) {
+                        return;
+                    }
+                    if (((_currentRODMOValid) || (_currentRODTTS)) && (_MORender)) {
+                        _MORender.setVolume(_volume);
+                        _MORender.setPlaybackSpeed(_playbackSpeed);
+                        _MORender.setApplyHighlight(_applyHighlight);
+                        _MORender.setHighlightClasses(_highlightingClasses);
+                        
+                        // if we have _assetAnchor, we should look for the first MO after _assetAnchor
+                        if (_assetAnchor) {
+                            var element  = document.getElementById(_assetAnchor);
+                            var nextMOID = self.findNextMOFragment(element);
+                            if (nextMOID) {
+                                // found one MO ID => start from there
+                                _assetMOID = nextMOID;
+                            }
+                        }
+
+                        // do false => do not start it
+                        // the "auto start" feature is done
+                        // by calling playPause() in renderedCallback (i.e., onAssetRendered)
+                        if ((_assetMOID === null) || (_assetMOID === undefined)) {
+                            _MORender.playFromMOFragment(null, false); // null will play from first
+                        } else {
+                            _MORender.playFromMOFragment(_assetMOID, false);
+                        }
+                    }
+                    if (_options['renderedCallback']) {
+                        _options['renderedCallback'](_goToTriggeredByUser);
+                        _goToTriggeredByUser = null;
+                    }
+                    
+                    if ((_options['runJavascript']) && (_onload)) {
+                        // TODO maybe we want a safer way to do this
+                        // NOTE switching to iframe will make this unnecessary
+                        eval(_onload);
+                        _onload = null;
+                    }
+                };
 
                 // no Media Overlays: read the text aloud with TTS
                 _currentRODTTS = false;
                 if ((!_currentRODMOValid) && (!_currentRODAllSkipped) && (_options['ttsEnabled']) && (this.getCurrentAssetRenditionLayout() !== 'pre-paginated')) {
                     var ttsFragments = RB.EPUBReader.TTSText.prepare(RB.UI.getElement(id)[0], _options['skipCategories']);
                     if (ttsFragments.length > 0) {
-                        if (_MORender) {
-                            _MORender.destroy();
-                        }
-                        var ttsTitle = this.getAssetTitle();
-                        _MORender = new RB.EPUBReader.TTSRenderer(ttsFragments, this.getBookLanguage(), _options, {
-                            'title':  (ttsTitle) ? ttsTitle : this.getTitle(),
-                            'artist': (ttsTitle) ? this.getTitle() : (this.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.DC_CREATOR, true, true) || '')
+                        var createTTSRenderer = function(fragments) {
+                            if (session !== _renderSession) {
+                                return;
+                            }
+                            if (_MORender) {
+                                _MORender.destroy();
+                            }
+                            var ttsTitle = self.getAssetTitle();
+                            _MORender = new RB.EPUBReader.TTSRenderer(fragments, self.getBookLanguage(), _options, {
+                                'title':  (ttsTitle) ? ttsTitle : self.getTitle(),
+                                'artist': (ttsTitle) ? self.getTitle() : (self.getMetadatumValue(RB.Format.OPF.Metadatum.NameEnum.DC_CREATOR, true, true) || '')
+                            });
+                            _currentRODTTS = true;
+                            finishRender();
+                        };
+                        // old kana usage: convert the spoken text (not the displayed text)
+                        whenKyukanaReady(function() {
+                            if (session !== _renderSession) {
+                                return;
+                            }
+                            if ((_kyukanaStyle !== 'KYUKANA') || (!RB.Kyukana)) {
+                                createTTSRenderer(ttsFragments);
+                                return;
+                            }
+                            var texts = [];
+                            for (var t = 0; t < ttsFragments.length; t++) {
+                                texts.push(ttsFragments[t].text);
+                            }
+                            RB.Kyukana.convert(texts, function(converted) {
+                                if (session !== _renderSession) {
+                                    return;
+                                }
+                                if ((converted) && (converted.length === ttsFragments.length)) {
+                                    for (var k = 0; k < ttsFragments.length; k++) {
+                                        if (typeof converted[k] === 'string') {
+                                            ttsFragments[k].text = converted[k];
+                                        }
+                                    }
+                                }
+                                createTTSRenderer(ttsFragments);
+                            });
                         });
-                        _currentRODTTS = true;
+                        return;
                     }
                 }
-                
-                // prepare MO (or TTS) but do not start it
-                if (((_currentRODMOValid) || (_currentRODTTS)) && (_MORender)) {
-                    _MORender.setVolume(_volume);
-                    _MORender.setPlaybackSpeed(_playbackSpeed);
-                    _MORender.setApplyHighlight(_applyHighlight);
-                    _MORender.setHighlightClasses(_highlightingClasses);
-                    
-                    // if we have _assetAnchor, we should look for the first MO after _assetAnchor
-                    if (_assetAnchor) {
-                        var element  = document.getElementById(_assetAnchor);
-                        var nextMOID = this.findNextMOFragment(element);
-                        if (nextMOID) {
-                            // found one MO ID => start from there
-                            _assetMOID = nextMOID;
-                        }
-                    }
-
-                    // do false => do not start it
-                    // the "auto start" feature is done
-                    // by calling playPause() in renderedCallback (i.e., onAssetRendered)
-                    if ((_assetMOID === null) || (_assetMOID === undefined)) {
-                        _MORender.playFromMOFragment(null, false); // null will play from first
-                    } else {
-                        _MORender.playFromMOFragment(_assetMOID, false);
-                    }
-                }
-                if (_options['renderedCallback']) {
-                    _options['renderedCallback'](_goToTriggeredByUser);
-                    _goToTriggeredByUser = null;
-                }
-                
-                if ((_options['runJavascript']) && (_onload)) {
-                    // TODO maybe we want a safer way to do this
-                    // NOTE switching to iframe will make this unnecessary
-                    eval(_onload);
-                    _onload = null;
-                }
+                finishRender();
             }
         }
     };
