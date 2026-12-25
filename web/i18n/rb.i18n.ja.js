@@ -180,6 +180,7 @@ RB.Localization.LocalizedStrings.ja = {
     'chkToggleSmartPlay': 'オーディオを自動開始',
 
     'chkToggleTTS': '音声のない本を読み上げる（音声合成）',
+    'chkToggleKyukana': '読み上げ用に旧かなづかいを現代かなづかいに変換する',
     'chkToggleSkipPagebreak': 'ページ番号を読み飛ばす',
     'chkToggleSkipNote': '注釈を読み飛ばす',
     'chkToggleSkipNoteref': '注釈番号を読み飛ばす',

@@ -180,6 +180,7 @@ RB.Localization.LocalizedStrings.en = {
     'chkToggleSmartPlay': 'Auto start audio',
 
     'chkToggleTTS': 'Read aloud books without audio (text-to-speech)',
+    'chkToggleKyukana': 'Convert old kana usage to modern kana for text-to-speech',
     'chkToggleSkipPagebreak': 'Skip page numbers',
     'chkToggleSkipNote': 'Skip notes',
     'chkToggleSkipNoteref': 'Skip note references',

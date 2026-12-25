@@ -18,6 +18,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.github.naofum.minstrel.plugins.commander.Storage;
 import com.github.naofum.minstrel.plugins.commander.StorageInfo;
+import io.github.naofum.kyukana.KanaStyleDetector;
+import io.github.naofum.kyukana.KyuKanaConverter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -52,6 +54,8 @@ public class CommanderPlugin extends Plugin {
     public static final String COMMAND_LIST_SUBDIRECTORIES = "listSubdirectories";
     public static final String COMMAND_COPY_FROM_ASSETS_WWW = "copyFromAssetsWWW";
     public static final String COMMAND_SHARE_FILE           = "shareFile";
+    public static final String COMMAND_KYUKANA_DETECT       = "kyukanaDetect";
+    public static final String COMMAND_KYUKANA_CONVERT      = "kyukanaConvert";
 
     @PluginMethod
     public void command(final PluginCall call) {
@@ -169,6 +173,22 @@ public class CommanderPlugin extends Plugin {
                     parameters.optString("filename", "minstrel-export.txt"),
                     parameters.optString("mime", "text/plain"),
                     parameters.optString("content", ""));
+        }
+        if (COMMAND_KYUKANA_DETECT.equals(command)) {
+            // kana style of a sample text: KYUKANA, GENDAI or UNKNOWN
+            return KanaStyleDetector.detect(parameters.optString("text", "")).name();
+        }
+        if (COMMAND_KYUKANA_CONVERT.equals(command)) {
+            // convert a list of texts (old kana usage -> modern kana); JSON array in, JSON array out
+            JSONArray texts = parameters.optJSONArray("texts");
+            JSONArray out = new JSONArray();
+            if (texts != null) {
+                KyuKanaConverter converter = KyuKanaConverter.getDefault();
+                for (int i = 0; i < texts.length(); i++) {
+                    out.put(converter.convert(texts.optString(i, "")));
+                }
+            }
+            return out.toString();
         }
         return "";
     }
