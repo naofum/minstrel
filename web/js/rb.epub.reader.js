@@ -54,6 +54,7 @@ RB.EPUBReader.UI.divContentColumn2                         = 'divContentColumn2'
 RB.EPUBReader.UI.divContentColumnMask2                     = 'divContentColumnMask2';
 
 RB.EPUBReader.UI.divFooterAll                              = 'divFooterAll';
+RB.EPUBReader.UI.divProducerToolbar                        = 'divProducerToolbar';
 RB.EPUBReader.UI.divFooterExtra                            = 'divFooterExtra';
 RB.EPUBReader.UI.divFooterSliderLeft                       = 'divFooterSliderLeft';
 RB.EPUBReader.UI.divFooterPlayer                           = 'divFooterPlayer';
@@ -77,6 +78,7 @@ RB.EPUBReader.UI.Dialogs.popupPlaylist                     = 'divPopupPlaylist';
 RB.EPUBReader.UI.Dialogs.popupFTP                          = 'divPopupFirstTime';
 RB.EPUBReader.UI.Dialogs.popupNotice                       = 'divPopupNotice';
 RB.EPUBReader.UI.Dialogs.popupQuit                         = 'divPopupQuit';
+RB.EPUBReader.UI.Dialogs.popupProducerLog                  = 'divPopupProducerLog';
 //RB.EPUBReader.UI.Dialogs.dialogPreferences                 = 'divDialogPreferences';
 //RB.EPUBReader.UI.Dialogs.toc                               = 'toc';
 //RB.EPUBReader.UI.Dialogs.playlist                          = 'playlist';
@@ -161,6 +163,9 @@ RB.EPUBReader.initializeUI = function() {
         'playpause':    RB.EPUBReader.playPause,
         'touch':        RB.EPUBReader.toggleTouch
     };
+    
+    // producer mode toolbar (hidden unless enabled)
+    RB.EPUBReader.updateProducerToolbar();
 };
 
 // initialize page
@@ -1355,6 +1360,9 @@ RB.EPUBReader.initializationCompleted = function() {
 };
 
 RB.EPUBReader.onAssetRendered = function(parameter) {
+    // producer mode toolbar (speed, mark count)
+    RB.EPUBReader.updateProducerToolbar();
+    
     // get rendition layout
     var renditionLayout = RB.EPUBReader.epubPlayer.getCurrentAssetRenditionLayout();
     
@@ -1857,6 +1865,15 @@ RB.EPUBReader.createManagers = function() {
     }, false);
     RB.UI.bindSimpleButtonEvents('btnQuickBar5',         { 'tap': RB.EPUBReader.openPreferences     }, false);
     
+    // producer mode (proofreading) toolbar buttons
+    RB.UI.bindSimpleButtonEvents('btnProducerSpeed', {
+        'tap':   function() { RB.EPUBReader.onProducerSpeed(1);  },
+        'press': function() { RB.EPUBReader.onProducerSpeed(-1); },
+    }, true);
+    RB.UI.bindSimpleButtonEvents('btnProducerRepeat',    { 'tap': RB.EPUBReader.onProducerRepeat }, true);
+    RB.UI.bindSimpleButtonEvents('btnProducerMark',      { 'tap': RB.EPUBReader.onProducerMark   }, true);
+    RB.UI.bindSimpleButtonEvents('btnProducerLog',       { 'tap': RB.EPUBReader.openProducerLog  }, true);
+    
     // content panels
     RB.EPUBReader.panels = new RB.EPUBReader.panelManager({
         'reader':           RB.EPUBReader.UI.divReader,
@@ -2073,6 +2090,7 @@ RB.EPUBReader.onDRSUpdate = function(triggeredByKey) {
     // change playback speed
     if (triggeredByKey === 'EPUB_PLAYBACK_SPEED') {
         RB.EPUBReader.epubPlayer.setPlaybackSpeed(RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED'));
+        RB.EPUBReader.updateProducerToolbarState();
     };
     
     // change apply highlight
@@ -3648,7 +3666,65 @@ RB.EPUBReader.MediaOverlaysRenderer = function(assetManager, audio_src, data, id
             }
         }
     };
-    
+
+    // current fragment for the proofreading log (producer mode), or null
+    this.getPlaybackLocation = function() {
+        if ((_currentMOID === null) || (_currentMOIndex === null) || (_currentMOIndex < 0)) {
+            return null;
+        }
+        var f_data   = this.getMOData(_currentMOIndex);
+        var seq_data = _moLinearSequence[_currentMOIndex];
+        if ((!f_data) || (!seq_data)) {
+            return null;
+        }
+        var T        = RB.EPUBReader.TTSText;
+        var current  = T.displayText(RB.EPUBReader.Skippable.findByID(document, _currentMOID));
+        var prev     = (_currentMOIndex > 0) ? T.displayText(RB.EPUBReader.Skippable.findByID(document, _ids[_currentMOIndex - 1])) : '';
+        var next     = (_currentMOIndex + 1 < _ids.length) ? T.displayText(RB.EPUBReader.Skippable.findByID(document, _ids[_currentMOIndex + 1])) : '';
+        // elapsed time inside the clip: the wall clock is linearized time
+        // (updated once a second), so this is an estimate
+        var elapsed = 0;
+        if (((_state === 'playing') || (_state === 'paused')) && (_wallClock)) {
+            elapsed = _wallClock.getPosition() - seq_data.linearized_clipBegin;
+            if (!(elapsed > 0)) {
+                elapsed = 0;
+            }
+            if (elapsed > f_data.clipDuration) {
+                elapsed = f_data.clipDuration;
+            }
+            elapsed = Math.round(elapsed * 100) / 100;
+        }
+        var clipBegin = Math.round(f_data.clipBegin * 1000) / 1000;
+        var clipEnd   = Math.round(f_data.clipEnd * 1000) / 1000;
+        return {
+            'mode':       'mo',
+            'id':         _currentMOID,
+            'index':      _currentMOIndex,
+            'text':       current,
+            'sourceText': null,
+            'prevText':   (prev) ? prev : null,
+            'nextText':   (next) ? next : null,
+            'audio': {
+                'src':       f_data.audio_src,
+                'clipBegin': clipBegin,
+                'clipEnd':   clipEnd,
+                'elapsed':   elapsed,
+                'time':      Math.round((clipBegin + elapsed) * 1000) / 1000
+            }
+        };
+    };
+
+    // play the current fragment again from its beginning
+    this.repeatCurrent = function() {
+        if (this.currentStateIsNotReady() || (_currentMOID === null) || (_currentMOIndex === null)) {
+            return false;
+        }
+        var id = _currentMOID;
+        this.stop();
+        this.playFromMOFragment(id, true);
+        return true;
+    };
+
     this.initialize();
 };
 
@@ -3987,6 +4063,45 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
             return _MORender.isMOID(s);
         }
         return false;
+    };
+    
+    this.getCurrentRODIndex = function() {
+        return _currentRODIndex;
+    };
+    
+    // current fragment/sentence for the proofreading log (producer mode), or null
+    this.getPlaybackLocation = function() {
+        if ((_MORender) && (_MORender.getPlaybackLocation)) {
+            return _MORender.getPlaybackLocation();
+        }
+        return null;
+    };
+    
+    // play the current fragment/sentence again from its beginning
+    this.repeatCurrent = function() {
+        if ((_MORender) && (_MORender.repeatCurrent)) {
+            return _MORender.repeatCurrent();
+        }
+        return false;
+    };
+    
+    // element id to use for a saved mark: the saved id if it still exists,
+    // otherwise (TTS, whose ids depend on the skipping settings) the fragment
+    // at the saved index when its text matches
+    this.resolveMOID = function(elementId, seq, text) {
+        if ((!(_MORender)) || (!(_MORender.isMOID))) {
+            return null;
+        }
+        if (elementId && _MORender.isMOID(elementId)) {
+            return RB.EPUBReader.TTSText.normalizeID(elementId);
+        }
+        if ((_currentRODTTS) && (typeof seq === 'number') && (_MORender.getMOData)) {
+            var f = _MORender.getMOData(seq);
+            if ((f) && (f.id) && (f.text === text)) {
+                return f.id;
+            }
+        }
+        return null;
     };
     
     this.playFromMOFragment = function(element_id, playImmediately) {
@@ -4870,4 +4985,198 @@ RB.EPUBReader.updateEPUBReadingSystem = function(param, fire) {
     } catch (e) {
         // nop
     }
+};
+
+
+
+
+// PRODUCER MODE (PROOFREADING)
+//
+// When the producer mode is enabled (Settings > Proofreading) and the book
+// can be listened to, a floating toolbar on the right side of the reader lets
+// the proofreader mark the current sentence / fragment, replay it, change the
+// playback speed and open the log of this book's marks. The marks are stored
+// with the library item data and exported / saved from the settings page
+// (see rb.producer.js).
+
+RB.EPUBReader.updateProducerToolbar = function() {
+    var visible = false;
+    try {
+        if ((RB.Producer) && (RB.Producer.isEnabled()) && (RB.EPUBReader.epubPlayer) && (RB.EPUBReader.epubPlayer.hasAudio())) {
+            visible = true;
+        }
+    } catch (e) {
+        // the EPUB data is not loaded yet
+        visible = false;
+    }
+    RB.UI.showHide(RB.EPUBReader.UI.divProducerToolbar, visible);
+    if (visible) {
+        RB.EPUBReader.updateProducerToolbarState();
+    }
+};
+
+RB.EPUBReader.updateProducerToolbarState = function() {
+    var speed = (RB.EPUBReader.drs) ? RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED') : null;
+    if (!speed) {
+        speed = '1.0';
+    }
+    RB.UI.setText('txtProducerSpeed', speed + '×', true);
+    var count = ((RB.Producer) && (RB.EPUBReader.itemID)) ? RB.Producer.countMarks(RB.EPUBReader.itemID) : 0;
+    RB.UI.setText('txtProducerLogCount', (count > 0) ? ('' + count) : '', true);
+};
+
+// mark the current sentence / fragment
+RB.EPUBReader.onProducerMark = function() {
+    if (!RB.EPUBReader.epubPlayer) {
+        return;
+    }
+    var loc = RB.EPUBReader.epubPlayer.getPlaybackLocation();
+    if (!loc) {
+        RB.UI.showNotification(RB.UI.i18n('txtProducerNoPlayback'));
+        return;
+    }
+    var href  = RB.EPUBReader.epubPlayer.getCurrentAssetHref() || '';
+    var label = RB.EPUBReader.epubPlayer.getAssetTitle();
+    if ((!label) && (href)) {
+        label = href.split('/').pop();
+    }
+    var rate = parseFloat(RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED'));
+    if (isNaN(rate)) {
+        rate = 1.0;
+    }
+    var mark = RB.Producer.buildMark({
+        'mode':       loc.mode,
+        'chapter':    { 'index': RB.EPUBReader.epubPlayer.getCurrentRODIndex(), 'href': href, 'label': label || '' },
+        'elementId':  loc.id,
+        'seq':        loc.index,
+        'text':       loc.text,
+        'sourceText': loc.sourceText,
+        'prevText':   loc.prevText,
+        'nextText':   loc.nextText,
+        'audio':      loc.audio,
+        'rate':       rate
+    });
+    if (!mark) {
+        return;
+    }
+    var count = RB.Producer.addMark(RB.EPUBReader.itemID, mark);
+    RB.EPUBReader.updateProducerToolbarState();
+    if (count < 0) {
+        RB.UI.showNotification(RB.UI.i18n('txtProducerSaveFailed'));
+    } else {
+        RB.UI.showNotification(RB.UI.i18n('txtProducerMarkSaved') + ' (' + count + ')', RB.EPUBReader.DELAY_BEFORE_REMOVING_NOTIFICATION);
+    }
+};
+
+// play the current sentence / fragment again from its beginning
+RB.EPUBReader.onProducerRepeat = function() {
+    if ((!RB.EPUBReader.epubPlayer) || (!RB.EPUBReader.epubPlayer.repeatCurrent())) {
+        RB.UI.showNotification(RB.UI.i18n('txtProducerNoPlayback'));
+    }
+};
+
+// cycle the playback speed: increment +1 or -1
+RB.EPUBReader.onProducerSpeed = function(increment) {
+    if (!RB.EPUBReader.drs) {
+        return;
+    }
+    var current = RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED');
+    var value   = RB.Storage.switchParameter(RB.Config.EPUBReader.availablePlaybackSpeeds, current, increment, true);
+    RB.EPUBReader.drs.setValue('EPUB_PLAYBACK_SPEED', value);
+    RB.EPUBReader.drs.save();
+    RB.EPUBReader.onDRSUpdate('EPUB_PLAYBACK_SPEED');
+    RB.UI.showNotification(RB.UI.i18n('txtProducerSpeed') + ': ' + value + '×', RB.EPUBReader.DELAY_BEFORE_REMOVING_NOTIFICATION);
+};
+
+// populate the producer log listview of the current book
+RB.EPUBReader.renderProducerLog = function() {
+    var marks = ((RB.Producer) && (RB.EPUBReader.itemID)) ? RB.Producer.getSortedMarks(RB.EPUBReader.itemID) : [];
+    var esc   = RB.Producer.escapeHTML;
+    var s     = '';
+    s += '<li data-icon="delete"><a href="#" onclick="RB.UI.closeDialog();"><b>' + esc(RB.UI.i18n('txtProducerLog')) + ' (' + marks.length + ')</b></a></li>';
+    if (marks.length === 0) {
+        s += '<li><a href="#" onclick="RB.UI.closeDialog();">' + esc(RB.UI.i18n('txtProducerLogEmpty')) + '</a></li>';
+    }
+    for (var i = 0; i < marks.length; i++) {
+        var m     = marks[i];
+        var id    = esc(m.id);
+        var label = (m.chapter && m.chapter.label) ? m.chapter.label : '';
+        var text  = (m.text || '').replace(/\s+/g, ' ');
+        if (text.length > 60) {
+            text = text.substring(0, 60) + '…';
+        }
+        var meta = (m.mode === 'mo') ? RB.UI.i18n('txtProducerModeAudio') : RB.UI.i18n('txtProducerModeTts');
+        if ((m.audio) && (typeof m.audio.time === 'number')) {
+            meta += ' ' + RB.Producer.formatClock(m.audio.time);
+        }
+        meta += ' · ' + RB.Producer.formatTimeShort(m.at);
+        s += '<li id="producer-mark-' + id + '">';
+        s += '<a href="#" onclick="RB.EPUBReader.jumpToProducerMark(\'' + id + '\');">';
+        s += '<h4>' + esc(label) + '</h4>';
+        s += '<p>' + esc(text) + '</p>';
+        s += '<p class="producer-log-meta">' + esc(meta) + '</p>';
+        s += '</a>';
+        s += '<a href="#" data-icon="delete" onclick="RB.EPUBReader.deleteProducerMark(\'' + id + '\'); return false;"></a>';
+        s += '</li>';
+    }
+    RB.UI.empty('lstProducerLog');
+    RB.UI.append('lstProducerLog', s);
+    RB.UI.refreshListview('lstProducerLog');
+};
+
+RB.EPUBReader.openProducerLog = function() {
+    RB.EPUBReader.renderProducerLog();
+    RB.UI.openSidePopup(RB.EPUBReader.UI.Dialogs.popupProducerLog, RB.EPUBReader.UI.divHeader, RB.EPUBReader.UI.divFooterAll, 0.8);
+};
+
+RB.EPUBReader.deleteProducerMark = function(id) {
+    if (!RB.EPUBReader.itemID) {
+        return;
+    }
+    RB.Producer.deleteMark(RB.EPUBReader.itemID, id);
+    RB.EPUBReader.renderProducerLog();
+    RB.EPUBReader.updateProducerToolbarState();
+};
+
+// jump to a mark and start playing from there
+RB.EPUBReader.jumpToProducerMark = function(id) {
+    var marks = ((RB.Producer) && (RB.EPUBReader.itemID)) ? RB.Producer.getMarks(RB.EPUBReader.itemID) : [];
+    var mark  = null;
+    for (var i = 0; i < marks.length; i++) {
+        if (marks[i].id === id) {
+            mark = marks[i];
+            break;
+        }
+    }
+    RB.UI.closeDialog();
+    if (!mark) {
+        return;
+    }
+    RB.EPUBReader.jumpToMark(mark);
+};
+
+RB.EPUBReader.jumpToMark = function(mark) {
+    var player = RB.EPUBReader.epubPlayer;
+    if ((!player) || (!mark) || (!mark.chapter) || (!mark.chapter.href)) {
+        return;
+    }
+    if (mark.chapter.href === player.getCurrentAssetHref()) {
+        var target = player.resolveMOID(mark.elementId, mark.seq, mark.text);
+        if (!target) {
+            RB.UI.showNotification(RB.UI.i18n('txtProducerJumpMissing'));
+            return;
+        }
+        if (target === player.getCurrentMOID()) {
+            if (!player.repeatCurrent()) {
+                player.setPosition(mark.chapter.href, null, target, true);
+            }
+        } else {
+            player.setPosition(mark.chapter.href, null, target, true);
+        }
+    } else {
+        // another chapter: the playback resumes from the mark after rendering
+        RB.EPUBReader.resumeAudioAfterRender = true;
+        player.setPosition(mark.chapter.href, null, mark.elementId, true);
+    }
+    RB.EPUBReader.ensureCurrentMOIsVisible();
 };

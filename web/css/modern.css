@@ -482,3 +482,92 @@ body {
 .message p { margin: 0; }
 .message.warning { border-left: 4px solid #f5a623; }
 .message.error { border-left: 4px solid var(--danger); }
+/* ==================================================================
+ * Producer mode (proofreading)
+ * ================================================================== */
+#divProducerToolbar {
+    position: fixed;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 990;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+.producer-toolbar-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.92;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.producer-toolbar-button:active,
+.producer-toolbar-button.ui-btn-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.producer-toolbar-button.producer-toolbar-mark {
+    width: 52px;
+    height: 52px;
+    font-size: 20px;
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+}
+.producer-toolbar-button.producer-toolbar-mark:active,
+.producer-toolbar-button.producer-toolbar-mark.ui-btn-active {
+    background: var(--accent-strong);
+    color: #ffffff;
+}
+.producer-toolbar-button .icon-flag,
+.producer-toolbar-button .icon-refresh,
+.producer-toolbar-button .icon-list-ol {
+    font-size: 18px;
+}
+#txtProducerSpeed { font-size: 12px; line-height: 1; }
+.producer-toolbar-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 18px;
+    height: 18px;
+    line-height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 600;
+    text-align: center;
+}
+.producer-toolbar-badge:empty { display: none; }
+.producerDescription {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    margin: 8px 4px 0 4px;
+}
+.producerSummary {
+    font-size: 14px;
+    margin: 4px;
+}
+.producer-log-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+}

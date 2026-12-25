@@ -33,6 +33,7 @@
   <script type="text/javascript" src="i18n/rb.i18n.pl.js"></script>
   <script type="text/javascript" src="i18n/rb.i18n.tr.js"></script>
   <script type="text/javascript" src="js/rb.settings.js"></script>
+  <script type="text/javascript" src="js/rb.producer.js"></script>
   <script type="text/javascript" src="js/rb.jsepub.js"></script>
   <!-- END logic -->
 
@@ -198,6 +199,38 @@
        <div id="divSettingsChangeMediaPlayerMode" class="border" data-role="controlgroup" data-type="vertical">
         <a id="btnSettingsChangeMediaPlayerMode" href="#" data-role="button" data-icon="gear"></a>
        </div>
+      </div>
+     </div>
+
+     <div class="separator">&#160;</div>
+     <div id="colSettingsProducer" data-role="collapsible" data-collapsed-icon="chevron-right" data-expanded-icon="chevron-down" data-theme="b">
+      <h3>Proofreading</h3>
+      <div class="inset">
+       <div class="separator">&#160;</div>
+       <form class="border">
+        <div data-role="fieldcontain">
+         <input  id="inpchkToggleProducerMode"          type="checkbox"/>
+         <label for="inpchkToggleProducerMode"          id="chkToggleProducerMode">Enable producer mode (proofreading)</label>
+        </div>
+       </form>
+       <p id="txtProducerModeDescription" class="producerDescription">In producer mode the EPUB / DAISY reader shows buttons to mark the text being read aloud, replay it and change the speed while listening. The marks are listed in the reader and can be exported here.</p>
+       <div class="separator">&#160;</div>
+       <p id="txtProducerLogSummary" class="producerSummary"></p>
+       <div class="separator">&#160;</div>
+       <div id="divSettingsChangeProducerLogFormat" class="border" data-role="controlgroup" data-type="vertical">
+        <a id="btnSettingsChangeProducerLogFormat" href="#" data-role="button" data-icon="gear"></a>
+       </div>
+       <div class="separator">&#160;</div>
+       <div class="border" data-role="controlgroup" data-type="vertical">
+        <a id="btnProducerLogExport" href="#" data-role="button" data-icon="share"></a>
+        <a id="btnProducerLogSave"   href="#" data-role="button" data-icon="save"></a>
+       </div>
+       <div class="separator">&#160;</div>
+       <div class="message warning" id="btnProducerLogDelete">
+        <i class="icon-trash"></i>
+        <p class="bold" id="txtProducerLogDelete"></p>
+       </div>
+       <div class="separator">&#160;</div>
       </div>
      </div>
 

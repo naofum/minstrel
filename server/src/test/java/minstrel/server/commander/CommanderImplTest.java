@@ -60,6 +60,25 @@ class CommanderImplTest {
     }
 
     @Test
+    void shareFileWritesIntoExports() throws IOException {
+        File data = dataRoot();
+        File web = webRoot();
+        String opt = "{\"filename\":\"minstrel-proofread-20261224-150000.csv\",\"mime\":\"text/csv\",\"content\":\"a,b\\r\\n1,2\\r\\n\"}";
+        assertEquals("saved", success(web, data, commander("shareFile", opt)));
+        assertEquals("a,b\r\n1,2\r\n", Files.readString(new File(data, "exports/minstrel-proofread-20261224-150000.csv").toPath()));
+    }
+
+    @Test
+    void shareFileStripsDirectoriesAndRejectsEmptyName() throws IOException {
+        File data = dataRoot();
+        File web = webRoot();
+        String opt = "{\"filename\":\"../evil/notes.csv\",\"content\":\"x\"}";
+        assertEquals("saved", success(web, data, commander("shareFile", opt)));
+        assertTrue(new File(data, "exports/notes.csv").exists());
+        assertEquals("filenotwritten", success(web, data, commander("shareFile", "{\"filename\":\"\",\"content\":\"x\"}")));
+    }
+
+    @Test
     void checkFileExists() throws IOException {
         File data = dataRoot();
         File web = webRoot();
