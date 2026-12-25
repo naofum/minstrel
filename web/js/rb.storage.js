@@ -113,6 +113,8 @@ RB.Storage.Keys.PLUGINS_LOADED_CHANGED                  = 'app_plugins_loaded_ch
 RB.Storage.Keys.MEDIAPLAYER_MODE                        = 'app_mediaplayer_mode_key';
 RB.Storage.Keys.MEDIAPLAYER_ENABLE_PLAYBACK_SPEED       = 'app_reader_enable_playback_speed_key';
 RB.Storage.Keys.OPEN_URLS_IN_SYSTEM_BROWSER             = 'app_open_urls_in_system_browser_key';
+RB.Storage.Keys.PRODUCER_MODE                           = 'app_producer_mode_key';
+RB.Storage.Keys.PRODUCER_LOG_FORMAT                     = 'app_producer_log_format_key';
 
 // library
 RB.Storage.Keys.LIBRARY_BOOKS                           = 'app_library_books_key';

@@ -34,6 +34,7 @@ RB.Settings.UI.colSettingsScreen                 = 'colSettingsScreen';
 RB.Settings.UI.colSettingsLibrary                = 'colSettingsLibrary';
 RB.Settings.UI.colSettingsAudio                  = 'colSettingsAudio';
 RB.Settings.UI.colSettingsAdvanced               = 'colSettingsAdvanced';
+RB.Settings.UI.colSettingsProducer               = 'colSettingsProducer';
 
 /* variables */
 RB.Settings.pluginsLoadedWhenOpen                = null;
@@ -65,6 +66,10 @@ RB.Settings.initializeUI = function() {
     // create manager objects
     RB.Settings.createManagers();
     RB.Settings.drs.update();
+    
+    // producer mode (proofreading) marks summary
+    RB.Settings.producerDeleteArmed = false;
+    RB.Settings.refreshProducerLogSummary();
 };
 
 // initialize page
@@ -162,7 +167,8 @@ RB.Settings.createManagers = function() {
         ['UI_NIGHT_MODE',                     'btnToggleUINightMode',                       RB.UI.applyNightMode],
         ['UI_ENABLE_BRIGHTNESS',              'btnSettingsChangeEnableBrightness',          RB.Settings.applyBrightness],
         ['UI_ANIMATED_MENU',                  'btnToggleUIAnimatedMenu',                    null],
-        ['OPEN_URLS_IN_SYSTEM_BROWSER',       'btnSettingsChangeOpenURLsInSystemBrowser',   null]
+        ['OPEN_URLS_IN_SYSTEM_BROWSER',       'btnSettingsChangeOpenURLsInSystemBrowser',   null],
+        ['PRODUCER_MODE',                     'chkToggleProducerMode',                      RB.Settings.applyProducerMode]
     ];
     for (var i = 0; i < booleans.length; i++) {
         RB.Settings.drs.registerSetting(booleans[i][0], 'boolean', null, [
@@ -176,6 +182,7 @@ RB.Settings.createManagers = function() {
         ['UI_BRIGHTNESS',    RB.Config.UI.availableBrightnessValues, 'btnSettingsChangeUIBrightness',    true,  RB.Settings.applyBrightness],
         ['UI_ORIENTATION',   RB.Config.UI.availableOrientations,     'btnSettingsChangeOrientation',     true,  RB.UI.applyOrientation],
         ['MEDIAPLAYER_MODE', RB.Config.availableMediaPlayerModes,    'btnSettingsChangeMediaPlayerMode', true,  null],
+        ['PRODUCER_LOG_FORMAT', RB.Config.Producer.availableLogFormats, 'btnSettingsChangeProducerLogFormat', true, null],
     ];
     for (var i = 0; i < cycles.length; i++) {
         RB.Settings.drs.registerSetting(cycles[i][0], 'cycle', cycles[i][1], [
@@ -189,9 +196,52 @@ RB.Settings.createManagers = function() {
     RB.UI.bindSimpleButtonEvents('btnDeleteLibraryItems',             { 'click': RB.Settings.deleteLibraryItems     }, false);
     RB.UI.bindSimpleButtonEvents('btnReinitialize',                   { 'click': RB.Settings.reinitializeSettings   }, false);
     RB.UI.bindSimpleButtonEvents('btnSettingsChangeStorageDirectory', { 'click': RB.Settings.changeStorageDirectory }, false);
-
+    
+    // producer mode (proofreading): export, save, delete all marks
+    RB.UI.bindSimpleButtonEvents('btnProducerLogExport', { 'click': RB.Producer.share }, false);
+    RB.UI.bindSimpleButtonEvents('btnProducerLogSave',   { 'click': RB.Producer.save  }, false);
+    RB.UI.bindSimpleButtonEvents('btnProducerLogDelete', { 'click': RB.Settings.deleteProducerLog }, false);
+    
     // reset flag
     RB.Settings.createdManagers = true;
+};
+
+// producer mode (proofreading)
+RB.Settings.producerDeleteArmed = false;
+
+RB.Settings.applyProducerMode = function() {
+    RB.Settings.refreshProducerLogSummary();
+};
+
+RB.Settings.refreshProducerLogSummary = function() {
+    if ((!RB.Producer) || (!RB.UI.i18n)) {
+        return;
+    }
+    var summary = RB.Producer.countAll();
+    var s       = RB.UI.i18n('txtProducerLogSummaryFmt');
+    if (!s) {
+        s = '%d / %d';
+    }
+    s = s.replace('%d', '' + summary.marks).replace('%d', '' + summary.books);
+    RB.UI.setText('txtProducerLogSummary', s, true);
+};
+
+// first click asks for confirmation, a second click within 3 seconds deletes
+RB.Settings.deleteProducerLog = function() {
+    if (!RB.Settings.producerDeleteArmed) {
+        RB.Settings.producerDeleteArmed = true;
+        RB.UI.setText('txtProducerLogDelete', RB.UI.i18n('txtProducerLogDeleteConfirm'), true);
+        RB.App.delay(function() {
+            RB.Settings.producerDeleteArmed = false;
+            RB.UI.setText('txtProducerLogDelete', RB.UI.i18n('txtProducerLogDelete'), true);
+        }, 3000);
+        return;
+    }
+    RB.Settings.producerDeleteArmed = false;
+    RB.Producer.clearAll();
+    RB.UI.setText('txtProducerLogDelete', RB.UI.i18n('txtProducerLogDelete'), true);
+    RB.Settings.refreshProducerLogSummary();
+    RB.UI.showNotification(RB.UI.i18n('txtProducerLogDeleted'));
 };
 
 // apply language and reload UI

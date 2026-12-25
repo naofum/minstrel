@@ -17,6 +17,9 @@ jquery-mobile-shim.js, mini-spectrum.js, modern.css):
 - **CBZ reader**: page image loads
 - **ABZ reader**: track list populates
 - **Color picker**: spectrum popup opens, swatches render, OK applies and closes
+- **Producer mode (proofreading)**: settings section (toggle, export format, summary,
+  export/save/delete), reader toolbar (mark the current TTS sentence, replay, speed
+  cycle), mark log popup, CSV/JSON export and file save
 - **Console**: zero console/page errors and zero HTTP 4xx across the whole run
 
 ## Requirements

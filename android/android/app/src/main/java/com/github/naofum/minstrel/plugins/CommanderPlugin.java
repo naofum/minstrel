@@ -1,12 +1,15 @@
 package com.github.naofum.minstrel.plugins;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -25,6 +28,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
+import java.io.OutputStreamWriter;
 import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +51,7 @@ public class CommanderPlugin extends Plugin {
     public static final String COMMAND_MOVE                = "move";
     public static final String COMMAND_LIST_SUBDIRECTORIES = "listSubdirectories";
     public static final String COMMAND_COPY_FROM_ASSETS_WWW = "copyFromAssetsWWW";
+    public static final String COMMAND_SHARE_FILE           = "shareFile";
 
     @PluginMethod
     public void command(final PluginCall call) {
@@ -159,6 +164,12 @@ public class CommanderPlugin extends Plugin {
             copyFromAssetsWWW(parameters.optString("source", null), parameters.optString("destination", null));
             return "";
         }
+        if (COMMAND_SHARE_FILE.equals(command)) {
+            return shareFile(activity,
+                    parameters.optString("filename", "minstrel-export.txt"),
+                    parameters.optString("mime", "text/plain"),
+                    parameters.optString("content", ""));
+        }
         return "";
     }
 
@@ -246,11 +257,53 @@ public class CommanderPlugin extends Plugin {
     private String writeStringToFile(String path, String contents) {
         try {
             File f = new File(normalizePath(path));
-            FileWriter out = new FileWriter(f);
-            out.write(contents);
+            File parent = f.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            OutputStreamWriter out = new OutputStreamWriter(new FileOutputStream(f), "UTF-8");
+            out.write(contents == null ? "" : contents);
             out.flush();
             out.close();
             return "filewritten";
+        } catch (Exception e) {
+            return "filenotwritten";
+        }
+    }
+
+    // write a file into the cache directory and send it to the Android share sheet
+    // (the FileProvider is declared in AndroidManifest.xml with a cache-path at ".")
+    private String shareFile(final Activity activity, String filename, String mime, String contents) {
+        try {
+            File dir = new File(activity.getCacheDir(), "proofread");
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            File f = new File(dir, new File(filename).getName());
+            OutputStreamWriter out = new OutputStreamWriter(new FileOutputStream(f), "UTF-8");
+            out.write(contents == null ? "" : contents);
+            out.flush();
+            out.close();
+            Uri uri = FileProvider.getUriForFile(activity.getApplicationContext(),
+                    activity.getPackageName() + ".fileprovider", f);
+            final Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, filename);
+            send.setClipData(ClipData.newRawUri(filename, uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            final Intent chooser = Intent.createChooser(send, filename);
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        activity.startActivity(chooser);
+                    } catch (Exception e) {
+                        // no activity can receive the file
+                    }
+                }
+            });
+            return "shared";
         } catch (Exception e) {
             return "filenotwritten";
         }

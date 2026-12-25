@@ -203,6 +203,72 @@ RB.EPUBReader.TTSText = {
         return base;
     },
 
+    // display text of a <ruby>: base(reading), e.g. 漢字(かんじ)
+    rubyDisplay: function(ruby) {
+        var T = RB.EPUBReader.TTSText;
+        var base = '';
+        var rts = ruby.getElementsByTagName('rt');
+        var reading = '';
+        for (var i = 0; i < rts.length; i++) {
+            reading += rts[i].textContent;
+        }
+        reading = reading.replace(/\s+/g, ' ').trim();
+        var walk = function(n) {
+            for (var c = n.firstChild; c; c = c.nextSibling) {
+                if (c.nodeType === 3) {
+                    base += c.nodeValue;
+                } else if (c.nodeType === 1) {
+                    var tag = c.tagName.toLowerCase();
+                    if ((tag === 'rt') || (tag === 'rp') || T.SKIP_TAGS[tag]) {
+                        continue;
+                    }
+                    walk(c);
+                }
+            }
+        };
+        walk(ruby);
+        base = base.replace(/\s+/g, ' ').trim();
+        if (reading.length === 0) {
+            return base;
+        }
+        if (base.length === 0) {
+            return reading;
+        }
+        return base + '(' + reading + ')';
+    },
+
+    // visible text of a DOM element, with <ruby> as base(reading)
+    displayText: function(node) {
+        if (!node) {
+            return '';
+        }
+        var T = RB.EPUBReader.TTSText;
+        var out = '';
+        var walk = function(n) {
+            for (var c = n.firstChild; c; c = c.nextSibling) {
+                if (c.nodeType === 3) {
+                    out += c.nodeValue;
+                } else if (c.nodeType === 1) {
+                    var tag = c.tagName.toLowerCase();
+                    if ((tag === 'rt') || (tag === 'rp') || T.SKIP_TAGS[tag]) {
+                        continue;
+                    }
+                    if (tag === 'ruby') {
+                        out += ' ' + T.rubyDisplay(c) + ' ';
+                        continue;
+                    }
+                    if (tag === 'br') {
+                        out += ' ';
+                        continue;
+                    }
+                    walk(c);
+                }
+            }
+        };
+        walk(node);
+        return out.replace(/\s+/g, ' ').trim();
+    },
+
     // collect text nodes, <ruby> atoms and boundaries in document order
     collectAtoms: function(root, skipCategories) {
         var atoms = [];
@@ -250,7 +316,7 @@ RB.EPUBReader.TTSText = {
     },
 
     // split the content of root into sentences, wrap them, and return
-    // [ { 'id': 'rb-tts-N', 'text': spoken text } ]
+    // [ { 'id': 'rb-tts-N', 'text': spoken text, 'sourceText': displayed text } ]
     // skipCategories: the kinds of skippable structures not to read (null: read everything)
     prepare: function(root, skipCategories) {
         var T = RB.EPUBReader.TTSText;
@@ -270,7 +336,7 @@ RB.EPUBReader.TTSText = {
         };
         var open = function() {
             if (!current) {
-                current = { 'pieces': [], 'text': '' };
+                current = { 'pieces': [], 'text': '', 'display': '' };
             }
         };
         for (var a = 0; a < atoms.length; a++) {
@@ -283,6 +349,7 @@ RB.EPUBReader.TTSText = {
                 open();
                 current.pieces.push({ 'kind': 'ruby', 'node': atom.node });
                 current.text += T.rubyText(atom.node);
+                current.display += T.rubyDisplay(atom.node);
                 continue;
             }
             // text node: cut after terminators (and the closers that follow)
@@ -309,6 +376,7 @@ RB.EPUBReader.TTSText = {
                     open();
                     current.pieces.push({ 'kind': 'text', 'node': atom.node, 'start': start, 'end': i + 1 });
                     current.text += text.substring(start, i + 1);
+                    current.display += text.substring(start, i + 1);
                     closeSentence();
                     start = i + 1;
                     pendingBreak = false;
@@ -318,6 +386,7 @@ RB.EPUBReader.TTSText = {
                 open();
                 current.pieces.push({ 'kind': 'text', 'node': atom.node, 'start': start, 'end': text.length });
                 current.text += text.substring(start);
+                current.display += text.substring(start);
             }
         }
         closeSentence();
@@ -332,7 +401,8 @@ RB.EPUBReader.TTSText = {
                 continue;
             }
             var id = T.ID_PREFIX + fragments.length;
-            fragments.push({ 'id': id, 'text': spoken });
+            var display = sentences[s].display.replace(/\s+/g, ' ').trim();
+            fragments.push({ 'id': id, 'text': spoken, 'sourceText': display });
             var pieces = sentences[s].pieces;
             for (var p = 0; p < pieces.length; p++) {
                 var piece = pieces[p];
@@ -407,7 +477,7 @@ RB.EPUBReader.TTSText = {
 
 // TTS RENDERER
 //
-// fragments = [ { id, text } ] from RB.EPUBReader.TTSText.prepare()
+// fragments = [ { id, text, sourceText } ] from RB.EPUBReader.TTSText.prepare()
 // lang      = BCP 47 language of the book (e.g. 'ja', 'en-US')
 // options   = the MediaOverlaysRenderer options (moStateChangedCallback, ...)
 // meta      = { title, artist } shown in the notification / lock screen
@@ -788,6 +858,45 @@ RB.EPUBReader.TTSRenderer = function(fragments, lang, options, meta) {
 
     this.getCurrentMOID = function() {
         return _currentMOID;
+    };
+
+    // current sentence for the proofreading log (producer mode), or null
+    this.getPlaybackLocation = function() {
+        if ((_currentMOIndex === null) || (_currentMOIndex === undefined) || (_currentMOIndex < 0) || (_currentMOIndex >= _fragments.length)) {
+            return null;
+        }
+        var f    = _fragments[_currentMOIndex] || {};
+        var prev = (_currentMOIndex > 0) ? _fragments[_currentMOIndex - 1] : null;
+        var next = (_currentMOIndex + 1 < _fragments.length) ? _fragments[_currentMOIndex + 1] : null;
+        return {
+            'mode':       'tts',
+            'id':         _currentMOID || f.id || null,
+            'index':      _currentMOIndex,
+            'text':       f.text || '',
+            'sourceText': ((f.sourceText) && (f.sourceText !== f.text)) ? f.sourceText : null,
+            'prevText':   (prev && prev.text) ? prev.text : null,
+            'nextText':   (next && next.text) ? next.text : null,
+            'audio':      null
+        };
+    };
+
+    // read the current sentence again from its beginning
+    this.repeatCurrent = function() {
+        if (this.currentStateIsNotReady() || (_currentMOIndex === null)) {
+            return false;
+        }
+        if (_state === 'playing') {
+            nativeSpeakFromCurrent();
+            if (_wallClock) {
+                _wallClock.setPosition(_linear[_currentMOIndex].begin, true);
+            }
+            return true;
+        }
+        if ((_state === 'paused') || (_state === 'stopped')) {
+            this.play();
+            return true;
+        }
+        return false;
     };
 
     // ---- highlight -------------------------------------------------------------

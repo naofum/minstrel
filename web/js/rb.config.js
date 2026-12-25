@@ -477,6 +477,11 @@ RB.Config.CBZReader.availableZoneActions            = [ 'showinfo',
                                                         'slideshow',
                                                         'none' ];
 
+// producer mode (proofreading)
+RB.Config.Producer                                  = {};
+RB.Config.Producer.availableLogFormats              = [ 'csv',
+                                                        'json' ];
+
 // app defaults
 RB.Config.defaultValues                                                         = {};
 RB.Config.defaultValues[RB.Storage.Keys.SCAN_DIR]                               = 'single';
@@ -490,6 +495,8 @@ RB.Config.defaultValues[RB.Storage.Keys.UI_ANIMATED_MENU]                       
 RB.Config.defaultValues[RB.Storage.Keys.UI_ENABLE_BRIGHTNESS]                   = false;
 RB.Config.defaultValues[RB.Storage.Keys.UI_BRIGHTNESS]                          = '0.50';
 RB.Config.defaultValues[RB.Storage.Keys.OPEN_URLS_IN_SYSTEM_BROWSER]            = false;
+RB.Config.defaultValues[RB.Storage.Keys.PRODUCER_MODE]                          = false;
+RB.Config.defaultValues[RB.Storage.Keys.PRODUCER_LOG_FORMAT]                    = 'csv';
 
 RB.Config.defaultValues[RB.Storage.Keys.LIBRARY_BOOKS]                          = JSON.stringify({});
 RB.Config.defaultValues[RB.Storage.Keys.LIBRARY_SHOW_HIDDEN_BOOKS]              = false;
