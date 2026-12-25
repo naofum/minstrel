@@ -12,7 +12,7 @@
 * Windows/PC での開発用に、小さな **Java のバックエンド**（JDK の `HttpServer`、依存ライブラリなし）がアプリを配信します。
 * **Android アプリ**は **Capacitor** とネイティブプラグインで作り直しました（音声の再生には **androidx.media3 / ExoPlayer** を使います）。
 
-* バージョン: 4.1.0
+* バージョン: 4.2.0
 * 作者: naofum@gmail.com
 * オリジナルの作者: [Alberto Pettarin][ap] / [ReadBeyond][rb]
 * ライセンス: MIT
@@ -149,6 +149,8 @@ $ npm test
 * JavaScript の実行の有効/無効
 * CBZ のプレゼンテーションモードと画像情報、ABZ の M3U プレイリスト
 * IPA 明朝フォント（日本語版）
+* 音声のない本の読み上げ（TTS）。旧かなづかいの日本語は現代かなづかいに変換して読み上げ
+* 校正（製作者モード）: 再生中の位置を記録し、一覧からジャンプ・CSV / JSON で書き出し
 
 ### このモダナイズ版での主な変更
 

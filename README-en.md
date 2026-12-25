@@ -14,7 +14,7 @@ Cordova build with a current architecture:
 * the **Android app** is rebuilt with **Capacitor** and native plugins
   (audio playback now uses **androidx.media3 / ExoPlayer**).
 
-* Version: 4.1.0
+* Version: 4.2.0
 * Author: naofum@gmail.com
 * Original author: [Alberto Pettarin][ap] / [ReadBeyond][rb]
 * License: MIT
@@ -28,7 +28,7 @@ Cordova build with a current architecture:
 minstrel/
   server/   Java 21 (Maven) backend for Windows/PC development (JDK HttpServer)
   web/      Shared UI - single source of truth used by all platforms
-  android/  Capacitor 8 Android app (package com.github.naofum.minstrel)
+  android/  Capacitor 9 Android app (package com.github.naofum.minstrel)
   test/     End-to-end regression tests (Puppeteer)
   data/     Runtime data / sample books (minstrel/...)
 ```
@@ -38,7 +38,7 @@ The platform differences are confined to a thin transport layer:
 * in a browser the app talks to the local Java server over HTTP
   (`/api/commander`, `/api/librarian`, `/api/unzipper`),
 * on Android it talks to the native Capacitor plugins
-  (`Commander`, `Librarian`, `Unzipper`, `Media`).
+  (`Commander`, `Librarian`, `Unzipper`, `Media`, `Importer`, `Tts`).
 
 ---
 
@@ -121,7 +121,7 @@ $ npm test
 
 ## Features
 
-* Supported formats: EPUB 2, EPUB 3 (reflowable and pre-paginated), CBZ, ABZ
+* Supported formats: EPUB 2, EPUB 3 (reflowable and pre-paginated), CBZ, ABZ, **DAISY 2.02, DAISY 3**
 * Multilingual UI: EN, IT, DA, FR, DE, PL, ES, TR, JA
 * Import documents from the file system / library scanning
 * Library sorted by: author, title, narrator, duration, language, series, or recently open
@@ -142,6 +142,45 @@ $ npm test
 * Enable/disable Javascript execution
 * Presentation mode and image info in CBZ, M3U support in ABZ
 * IPA Mincho font (Japanese Edition)
+* Text-to-speech (TTS) for books without audio; Japanese books in old kana usage are
+  converted to modern kana usage before being read aloud
+* Proofreading (producer mode): record positions while listening, jump to them from
+  the list, and export them as CSV / JSON
+
+### Added features (Android)
+
+#### Reading aloud (TTS)
+
+* Reads text-only EPUB and DAISY 3 books aloud with the Android TextToSpeech engine
+  (can be disabled in the settings).
+* Splits the text into sentences, highlights the sentence being read, scrolls
+  automatically, and continues into the next chapter.
+* Ruby text is read with its reading.
+* Japanese books written in old kana usage are converted to modern kana usage for
+  speech only, using [kyukana][kyukana]. The kana style is detected from the beginning
+  of the book when it is opened, and conversion runs only for old-kana books. The
+  conversion can be disabled in the EPUB / DAISY audio settings (enabled by default).
+  The displayed text is left unchanged.
+* Playback is integrated into MediaSession, so play, pause and moving to the previous /
+  next sentence work from the notification, lock screen, Bluetooth and headset buttons.
+  Reading continues with the screen off.
+* The duration and slider are estimated from the character count.
+
+#### Proofreading (producer mode)
+
+* Enable "Proofreading (producer mode)" in Settings to show proofreading buttons on the
+  right side of the reader for playable EPUB / DAISY books.
+* Press the flag button while listening to record the chapter, sentence and text at
+  that point (for SMIL playback, the audio file, position and elapsed time); playback
+  is not interrupted.
+* Open the mark list to jump to a mark and resume playback, or delete marks one by one.
+* "Replay" plays the current sentence / clip again from its beginning; the speed
+  button cycles the playback speed (tap to go faster, press and hold to go slower).
+* Export (share sheet on Android, download on PC), save (to `exports/` in storage) or
+  delete all marks as CSV / JSON from Settings.
+* Marks are stored per book in the library item data and are removed together with
+  the book.
+* Design notes: `docs/proofreading-mode.md` (Japanese).
 
 ### What changed in this edition
 
@@ -177,12 +216,16 @@ $ npm test
 ### Backend (`server/`)
 
 * JDK 21 [`HttpServer`][jdkserver] - built into the JDK, no runtime dependencies
+* [kyukana][kyukana] 0.1.2 - Apache 2.0 (old kana usage conversion, bundled in the jar)
 * [Maven][maven] + [JUnit 5][junit] (build and tests)
 
 ### Android (`android/`)
 
-* [Capacitor 8][capacitor] - Apache 2.0
-* [androidx.media3 / ExoPlayer][media3] 1.11.0 - audio playback
+* [Capacitor 9][capacitor] - Apache 2.0
+* [androidx.media3 / ExoPlayer][media3] 1.11.0 - audio playback and MediaSession
+* [Apache Commons Compress][commons_compress] 1.28.0 - Apache 2.0 (read ZIP files in place)
+* [kyukana][kyukana] 0.1.2 - Apache 2.0 (old kana usage conversion)
+* Android TextToSpeech - read aloud
 * [androidx.core:core-splashscreen][core_splashscreen]
 * AndroidX AppCompat / CoordinatorLayout
 
@@ -343,6 +386,15 @@ Copyright © 2011, Cyreal (www.cyreal.org), with Reserved Font Name "Volkhov". T
 Web: [http://scripts.sil.org/OFL][sil_ofl_fonts]
 
 
+### Old kana usage conversion (kyukana) license
+
+Old kana usage conversion before text-to-speech uses [kyukana][kyukana].
+
+* kyukana: Copyright 2026 Naofumi Fukue. Apache License, Version 2.0
+* Some bundled dictionary data derives from the following works (BSD 2-Clause License):
+  * mto (https://github.com/uakms/mto): Copyright (c) 2014-2022, 奈幾乃
+  * kkh (https://github.com/okikae/kkh): Copyright (c) 2014-2026, 奈幾乃(uakms) / Copyright (c) 2024-2026, jn-njjp
+
 ### Trademarks
 
 `EPUB` is a registered trademark of the International Digital Publishing Forum (IDPF).
@@ -385,5 +437,7 @@ Additional thanks from the original project:
 [junit]: https://junit.org/junit5/
 [capacitor]: https://capacitorjs.com/
 [media3]: https://developer.android.com/media/media3/exoplayer
+[commons_compress]: https://commons.apache.org/compress/
 [core_splashscreen]: https://developer.android.com/develop/ui/views/launch/splash-screen
 [puppeteer]: https://pptr.dev/
+[kyukana]: https://github.com/naofum/kyukana
