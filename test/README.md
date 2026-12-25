@@ -17,6 +17,11 @@ jquery-mobile-shim.js, mini-spectrum.js, modern.css):
 - **CBZ reader**: page image loads
 - **ABZ reader**: track list populates
 - **Color picker**: spectrum popup opens, swatches render, OK applies and closes
+- **Producer mode (proofreading)**: settings section (toggle, export format, summary,
+  export/save/delete), reader toolbar (mark the current TTS sentence, replay, speed
+  cycle), mark log popup, CSV/JSON export and file save
+- **Old kana usage (kyukana)**: detected on open for Japanese books; TTS reads the converted
+  text while the displayed text stays original; toggle in the EPUB settings (default on)
 - **Console**: zero console/page errors and zero HTTP 4xx across the whole run
 
 ## Requirements
@@ -56,7 +61,10 @@ Exit code is 0 when all checks pass, 1 otherwise. Screenshots are saved to
 
 - The regression requires the sample data present under `data/minstrel/`
   (A Christmas Carol, Menestrello Guide, Sample Audiobook, Sample Comic,
-  The Piazza). Regenerate them with `data/gen_epub3.ps1` / `data/gen_sample.ps1`
+  The Piazza; plus `oldkana.epub`, a small Japanese old-kana book for the kyukana test).
+  Regenerate them with `data/gen_epub3.ps1` / `data/gen_sample.ps1`
   if missing.
+- Maven and Gradle fetch the `kyukana` library (JitPack) on the first build; afterwards
+  the server can be built offline (`mvn -o package`).
 - The Java server unit tests are independent of this suite; run them with
   `mvn test` in `server/`.

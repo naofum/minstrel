@@ -194,9 +194,20 @@ $ npm test
 * 音声のない EPUB や DAISY 3 の本を、Android の音声合成（TextToSpeech）で読み上げます。設定でオフにできます。
 * 本文を文ごとに分け、読み上げている文をハイライトし、自動でスクロールします。次の章へも自動で進みます。
 * ルビのある箇所は、ルビの読みで読み上げます。
+* 旧かなづかいの日本語の本は、読み上げ用に現代かなづかいに変換してから読み上げます（[kyukana][kyukana] を使用）。本を開いたときに本文の冒頭から判定し、旧かなづかいのときだけ変換します。設定（EPUB / DAISY の音声）でオフにできます（既定はオン）。
 * 読み上げは MediaSession に組み込んでいるので、通知、ロック画面、Bluetooth やヘッドセットのボタンで、
   再生、一時停止、前後の文への移動ができます。画面を消しても読み続けます。
 * 再生時間とスライダーは、文字数から見積もった値です。
+
+#### 校正（製作者モード）
+
+* 設定の「校正（製作者モード）」を有効にすると、再生できる EPUB / DAISY のリーダー右側に校正用のボタンが表示されます。
+  再生中に旗ボタンを押すと、その時点の章・文・テキスト（SMIL 再生では音声ファイルと位置・経過時間）を記録します。再生は止まりません。
+* 記録の一覧から、その箇所へジャンプして再生したり、1 件ずつ削除したりできます。
+* 「もう一度」ボタンで現在の文 / クリップを頭から再生し直し、速度ボタン（タップで速く、長押しで遅く）で再生速度を切り替えられます。
+* 設定画面から、記録した校正ログを CSV / JSON でエクスポート（Android は共有シート、PC はダウンロード）・保存（ストレージの `exports/`）・全削除できます。
+* 記録は本ごとにライブラリの項目データへ保存され、本を削除すると一緒に消えます。
+* 設計メモ: `docs/proofreading-mode.md`
 
 #### 音声の再生
 
@@ -245,6 +256,7 @@ $ npm test
 ### バックエンド（`server/`）
 
 * JDK 21 の [`HttpServer`][jdkserver] - JDK に組み込み、実行時の依存ライブラリなし
+* [kyukana][kyukana] 0.1.2 - Apache 2.0（旧かなづかいの変換。jar に同梱）
 * [Maven][maven] と [JUnit 5][junit]（ビルドと試験）
 
 ### Android（`android/`）
@@ -252,6 +264,7 @@ $ npm test
 * [Capacitor 9][capacitor] - Apache 2.0
 * [androidx.media3 / ExoPlayer][media3] 1.11.0 - 音声の再生と MediaSession
 * [Apache Commons Compress][commons_compress] 1.28.0 - Apache 2.0（ZIP をその場で読む）
+* [kyukana][kyukana] 0.1.2 - Apache 2.0（旧かなづかいの変換）
 * Android の TextToSpeech - 読み上げ
 * [androidx.core:core-splashscreen][core_splashscreen]
 * AndroidX AppCompat / CoordinatorLayout
@@ -408,6 +421,15 @@ Copyright © 2011, Cyreal (www.cyreal.org), with Reserved Font Name "Volkhov". T
 Web: [http://scripts.sil.org/OFL][sil_ofl_fonts]
 
 
+### 旧かなづかい変換（kyukana）のライセンス
+
+読み上げ前の旧かなづかい変換には [kyukana][kyukana] を使っています。
+
+* kyukana: Copyright 2026 Naofumi Fukue. Apache License, Version 2.0
+* 同梱の辞書データの一部は次の作品に由来します（BSD 2-Clause License）。
+  * mto（https://github.com/uakms/mto）: Copyright (c) 2014-2022, 奈幾乃
+  * kkh（https://github.com/okikae/kkh）: Copyright (c) 2014-2026, 奈幾乃(uakms) / Copyright (c) 2024-2026, jn-njjp
+
 ### 商標
 
 `EPUB` は International Digital Publishing Forum（IDPF）の登録商標です。
@@ -452,3 +474,4 @@ Minstrel を作り、自由ソフトウェアとして公開してくれたオ�
 [commons_compress]: https://commons.apache.org/compress/
 [core_splashscreen]: https://developer.android.com/develop/ui/views/launch/splash-screen
 [puppeteer]: https://pptr.dev/
+[kyukana]: https://github.com/naofum/kyukana

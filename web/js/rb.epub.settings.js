@@ -129,6 +129,7 @@ RB.EPUBSettings.createManagers = function() {
         ['EPUB_BACKGROUND_AUDIO',                   'chkToggleBackAudio',                       null],
         ['EPUB_SMART_PLAY',                         'chkToggleSmartPlay',                       null],
         ['EPUB_TTS_ENABLED',                        'chkToggleTTS',                             null],
+        ['TTS_KYUKANA_ENABLED',                     'chkToggleKyukana',                         null],
         ['EPUB_SKIP_PAGEBREAK',                     'chkToggleSkipPagebreak',                   null],
         ['EPUB_SKIP_NOTE',                          'chkToggleSkipNote',                        null],
         ['EPUB_SKIP_NOTEREF',                       'chkToggleSkipNoteref',                     null],

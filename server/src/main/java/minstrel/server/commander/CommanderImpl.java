@@ -3,6 +3,9 @@ package minstrel.server.commander;
 import minstrel.server.HttpUtil;
 import minstrel.server.Json;
 
+import io.github.naofum.kyukana.KanaStyleDetector;
+import io.github.naofum.kyukana.KyuKanaConverter;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +48,18 @@ public final class CommanderImpl {
                 return moveFile(str(params.get("source")), str(params.get("destination")), dataRoot);
             case "writeToFile":
                 return writeToFile(dataRoot, str(params.get("destination")), str(params.get("string")));
+            case "shareFile":
+                // the browser front end downloads the file instead of sharing it;
+                // keep the same contract as the Android plugin (exports/<filename>)
+                return shareFile(dataRoot, str(params.get("filename")), str(params.get("content")));
+            case "kyukanaDetect": {
+                // kana style of a sample text: KYUKANA, GENDAI or UNKNOWN
+                String text = str(params.get("text"));
+                return KanaStyleDetector.detect((text == null) ? "" : text).name();
+            }
+            case "kyukanaConvert":
+                // convert a list of texts (old kana usage -> modern kana); JSON array out
+                return kyukanaConvert(params.get("texts"));
             case "checkFileExists":
                 File f = HttpUtil.resolveData(dataRoot, str(params.get("path")));
                 return (f != null && f.exists()) ? "fileexists" : "filedoesnotexist";
@@ -189,6 +204,30 @@ public final class CommanderImpl {
         } catch (IOException e) {
             return "filenotwritten";
         }
+    }
+
+    private static String shareFile(File dataRoot, String filename, String contents) {
+        if (filename == null || filename.isEmpty()) {
+            return "filenotwritten";
+        }
+        String name = new File(filename).getName();
+        if (name.isEmpty()) {
+            return "filenotwritten";
+        }
+        return "filewritten".equals(writeToFile(dataRoot, "exports/" + name, contents)) ? "saved" : "filenotwritten";
+    }
+
+    private static final KyuKanaConverter KYUKANA_CONVERTER = KyuKanaConverter.getDefault();
+
+    private static String kyukanaConvert(Object texts) {
+        List<Object> out = new ArrayList<>();
+        if (texts instanceof List) {
+            for (Object o : (List<?>) texts) {
+                String s = (o == null) ? "" : o.toString();
+                out.add(KYUKANA_CONVERTER.convert(s));
+            }
+        }
+        return Json.stringify(out);
     }
 
     private static String listSubdirectories(File dataRoot, File dir, boolean recursive, boolean ignoreHidden) {

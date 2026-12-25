@@ -113,6 +113,8 @@ RB.Storage.Keys.PLUGINS_LOADED_CHANGED                  = 'app_plugins_loaded_ch
 RB.Storage.Keys.MEDIAPLAYER_MODE                        = 'app_mediaplayer_mode_key';
 RB.Storage.Keys.MEDIAPLAYER_ENABLE_PLAYBACK_SPEED       = 'app_reader_enable_playback_speed_key';
 RB.Storage.Keys.OPEN_URLS_IN_SYSTEM_BROWSER             = 'app_open_urls_in_system_browser_key';
+RB.Storage.Keys.PRODUCER_MODE                           = 'app_producer_mode_key';
+RB.Storage.Keys.PRODUCER_LOG_FORMAT                     = 'app_producer_log_format_key';
 
 // library
 RB.Storage.Keys.LIBRARY_BOOKS                           = 'app_library_books_key';
@@ -165,6 +167,7 @@ RB.Storage.Keys.EPUB_TWO_FINGERS_TAP_GESTURE            = 'app_reader_two_finger
 RB.Storage.Keys.EPUB_BACKGROUND_AUDIO                   = 'app_reader_keep_playing_on_app_paused_key';
 RB.Storage.Keys.EPUB_SMART_PLAY                         = 'app_reader_smart_play_key';
 RB.Storage.Keys.EPUB_TTS_ENABLED                        = 'app_reader_tts_enabled_key';
+RB.Storage.Keys.TTS_KYUKANA_ENABLED                     = 'app_reader_tts_kyukana_key';
 RB.Storage.Keys.EPUB_SKIP_SKIPPABLE                     = 'app_reader_skip_skippable_key'; // old single switch (migrated)
 RB.Storage.Keys.EPUB_SKIP_PAGEBREAK                     = 'app_reader_skip_pagebreak_key';
 RB.Storage.Keys.EPUB_SKIP_NOTE                          = 'app_reader_skip_note_key';

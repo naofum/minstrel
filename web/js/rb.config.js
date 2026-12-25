@@ -477,6 +477,11 @@ RB.Config.CBZReader.availableZoneActions            = [ 'showinfo',
                                                         'slideshow',
                                                         'none' ];
 
+// producer mode (proofreading)
+RB.Config.Producer                                  = {};
+RB.Config.Producer.availableLogFormats              = [ 'csv',
+                                                        'json' ];
+
 // app defaults
 RB.Config.defaultValues                                                         = {};
 RB.Config.defaultValues[RB.Storage.Keys.SCAN_DIR]                               = 'single';
@@ -490,6 +495,8 @@ RB.Config.defaultValues[RB.Storage.Keys.UI_ANIMATED_MENU]                       
 RB.Config.defaultValues[RB.Storage.Keys.UI_ENABLE_BRIGHTNESS]                   = false;
 RB.Config.defaultValues[RB.Storage.Keys.UI_BRIGHTNESS]                          = '0.50';
 RB.Config.defaultValues[RB.Storage.Keys.OPEN_URLS_IN_SYSTEM_BROWSER]            = false;
+RB.Config.defaultValues[RB.Storage.Keys.PRODUCER_MODE]                          = false;
+RB.Config.defaultValues[RB.Storage.Keys.PRODUCER_LOG_FORMAT]                    = 'csv';
 
 RB.Config.defaultValues[RB.Storage.Keys.LIBRARY_BOOKS]                          = JSON.stringify({});
 RB.Config.defaultValues[RB.Storage.Keys.LIBRARY_SHOW_HIDDEN_BOOKS]              = false;
@@ -522,6 +529,7 @@ RB.Config.defaultValues[RB.Storage.Keys.EPUB_HIGHLIGHT_STYLE]                   
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_BACKGROUND_AUDIO]                  = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SMART_PLAY]                        = false;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_TTS_ENABLED]                       = true;
+RB.Config.defaultValues[RB.Storage.Keys.TTS_KYUKANA_ENABLED]                    = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_PAGEBREAK]                    = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_NOTE]                         = true;
 RB.Config.defaultValues[RB.Storage.Keys.EPUB_SKIP_NOTEREF]                      = true;

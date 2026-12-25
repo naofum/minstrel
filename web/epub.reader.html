@@ -34,6 +34,8 @@
   <script type="text/javascript" src="i18n/rb.i18n.tr.js"></script>
   <script type="text/javascript" src="js/rb.epub.reader.js"></script>
 <script type="text/javascript" src="js/rb.epub.tts.js"></script>
+  <script type="text/javascript" src="js/rb.producer.js"></script>
+  <script type="text/javascript" src="js/rb.kyukana.js"></script>
   <script type="text/javascript" src="js/rb.jsepub.js"></script>
   <!-- END logic -->
 
@@ -180,6 +182,15 @@
    </div>
    <!-- END footer -->
 
+   <!-- BEGIN PRODUCER TOOLBAR (proofreading) -->
+   <div id="divProducerToolbar" style="display: none;">
+    <a id="btnProducerSpeed"  class="producer-toolbar-button" title="Speed"><span id="txtProducerSpeed">1.0×</span></a>
+    <a id="btnProducerRepeat" class="producer-toolbar-button" title="Replay"><i class="icon-refresh"></i></a>
+    <a id="btnProducerLog"    class="producer-toolbar-button" title="Log"><i class="icon-list-ol"></i><span id="txtProducerLogCount" class="producer-toolbar-badge"></span></a>
+    <a id="btnProducerMark"   class="producer-toolbar-button producer-toolbar-mark" title="Mark"><i class="icon-flag"></i></a>
+   </div>
+   <!-- END PRODUCER TOOLBAR -->
+
    <!-- BEGIN POPUP first time -->
    <div data-role="popup" id="divPopupFirstTime" data-theme="b">
     <div data-role="header" data-theme="b">
@@ -254,6 +265,16 @@
     </div>
    </div>
    <!-- END   POPUP PLAYLIST -->
+
+   <!-- BEGIN POPUP PRODUCER LOG -->
+   <div data-role="popup" id="divPopupProducerLog" data-shadow="false" data-tolerance="0" data-theme="b">
+    <div data-role="content" data-theme="b">
+     <div id="divPopupProducerLogInner">
+      <ul id="lstProducerLog" data-role="listview" data-inset="true" data-theme="b"></ul>
+     </div>
+    </div>
+   </div>
+   <!-- END   POPUP PRODUCER LOG -->
 
    <!-- BEGIN POPUP preferences -->
    <div data-role="popup" id="divPopupPreferences" data-shadow="false" data-tolerance="0" data-theme="b">

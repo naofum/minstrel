@@ -78,6 +78,8 @@ async function main() {
         await page.evaluate(() => {
             localStorage.setItem('app_plugins_loaded_key', JSON.stringify({ epub: true, cbz: true, abz: true }));
             localStorage.setItem('app_plugins_loaded_changed_key', 'true');
+            // producer mode (proofreading) on, so the reader toolbar is visible
+            localStorage.setItem('app_producer_mode_key', 'true');
         });
         await page.reload({ waitUntil: 'networkidle2' });
         await new Promise((r) => setTimeout(r, 1500));
@@ -186,6 +188,35 @@ async function main() {
             return coll ? !coll.classList.contains('ui-collapsible-collapsed') : false;
         });
         check('collapsible expands', expanded);
+
+        // producer mode (proofreading) settings section
+        const prodSettings = await safe(() => {
+            const coll = document.getElementById('colSettingsProducer');
+            if (coll) { const h = coll.querySelector('h3'); if (h) h.click(); }
+            const cb = document.getElementById('inpchkToggleProducerMode');
+            return {
+                coll: !!coll,
+                checked: cb ? cb.checked : null,
+                fmtText: (document.getElementById('btnSettingsChangeProducerLogFormat') || {}).textContent || '',
+                hasButtons: !!(document.getElementById('btnProducerLogExport') && document.getElementById('btnProducerLogSave') && document.getElementById('btnProducerLogDelete')),
+                summary: (document.getElementById('txtProducerLogSummary') || {}).textContent || '',
+                noLogs: RB.Producer.buildExport('csv') === null,
+            };
+        });
+        check('producer settings section exists', prodSettings.coll && prodSettings.hasButtons);
+        check('producer mode checkbox reflects enabled', prodSettings.checked === true);
+        check('producer format shows CSV', /CSV/.test(prodSettings.fmtText), prodSettings.fmtText);
+        check('producer summary shows 0 marks', /0/.test(prodSettings.summary), prodSettings.summary);
+        check('producer export empty when no marks', prodSettings.noLogs);
+        const prodToggle = await safe(() => {
+            const cb = document.getElementById('inpchkToggleProducerMode');
+            cb.click();
+            const off = RB.Storage.get(RB.Storage.Keys.PRODUCER_MODE);
+            cb.click();
+            const on = RB.Storage.get(RB.Storage.Keys.PRODUCER_MODE);
+            return { off: '' + off, on: '' + on };
+        });
+        check('producer mode toggles off and on', prodToggle.off === 'false' && prodToggle.on === 'true', JSON.stringify(prodToggle));
         await page.screenshot({ path: SHOTS + '/02-settings.png' });
 
         // footer back button navigates back
@@ -238,6 +269,241 @@ async function main() {
         check('quickbar 5 icons render', quickbar && quickbar.lock && quickbar.backward && quickbar.listol && quickbar.forward && quickbar.reorder);
         check('lock button toggles icon', quickbar && quickbar.lockIconBefore !== quickbar.lockIconAfter, quickbar.lockIconBefore + ' -> ' + quickbar.lockIconAfter);
 
+        // ---- producer mode (proofreading) -----------------------------
+        console.log('[producer mode]');
+        const prodReader = await safe(() => {
+            const tb = document.getElementById('divProducerToolbar');
+            return {
+                toolbarVisible: tb ? getComputedStyle(tb).display !== 'none' : false,
+                speedText: (document.getElementById('txtProducerSpeed') || {}).textContent || '',
+                hasAudio: (RB.EPUBReader.epubPlayer) ? RB.EPUBReader.epubPlayer.hasAudio() : false,
+            };
+        });
+        check('producer toolbar visible in reader', prodReader.toolbarVisible && prodReader.hasAudio, JSON.stringify(prodReader));
+        check('producer toolbar speed label', prodReader.speedText === '1.0×', prodReader.speedText);
+
+        // find a TTS chapter and set the current sentence to rb-tts-0 (not playing)
+        let ttsReady = false;
+        for (let i = 0; i < 8 && !ttsReady; i++) {
+            ttsReady = await safe(() => {
+                if (!RB.EPUBReader.epubPlayer) return false;
+                if (!RB.EPUBReader.epubPlayer.isCurrentAssetTTS()) return false;
+                RB.EPUBReader.epubPlayer.playFromMOFragment('rb-tts-0', false);
+                const loc = RB.EPUBReader.epubPlayer.getPlaybackLocation();
+                return !!(loc && loc.mode === 'tts' && loc.id === 'rb-tts-0' && loc.text);
+            });
+            if (!ttsReady) {
+                await safe(() => { RB.EPUBReader.goToNextChapter(); });
+                await new Promise((r) => setTimeout(r, 2500));
+            }
+        }
+        check('producer playback location available (tts)', ttsReady);
+        if (ttsReady) {
+            const prodMark = await safe(() => {
+                const before = RB.Producer.countMarks(RB.EPUBReader.itemID);
+                const loc    = RB.EPUBReader.epubPlayer.getPlaybackLocation();
+                RB.EPUBReader.onProducerMark();
+                const marks = RB.Producer.getMarks(RB.EPUBReader.itemID);
+                const m     = marks[marks.length - 1];
+                return {
+                    before: before,
+                    after: marks.length,
+                    mode: m.mode,
+                    elementId: m.elementId,
+                    seq: m.seq,
+                    text: m.text,
+                    textMatches: m.text === loc.text,
+                    href: m.chapter.href,
+                    currentHref: RB.EPUBReader.epubPlayer.getCurrentAssetHref(),
+                    label: m.chapter.label,
+                    hasChapterIndex: typeof m.chapter.index === 'number',
+                    badge: (document.getElementById('txtProducerLogCount') || {}).textContent || '',
+                };
+            });
+            check('producer mark records current sentence', prodMark.after === prodMark.before + 1 && prodMark.mode === 'tts' && prodMark.elementId === 'rb-tts-0' && prodMark.textMatches && prodMark.seq === 0, prodMark.text.substring(0, 20));
+            check('producer mark stores chapter info', prodMark.href === prodMark.currentHref && prodMark.hasChapterIndex && !!prodMark.label, prodMark.label);
+            check('producer mark updates badge', prodMark.badge === '1', prodMark.badge);
+
+            // log popup
+            await safe(() => { RB.EPUBReader.openProducerLog(); });
+            await new Promise((r) => setTimeout(r, 600));
+            const prodLog = await safe(() => {
+                const popup = document.getElementById('divPopupProducerLog');
+                const html  = (document.getElementById('lstProducerLog') || {}).innerHTML || '';
+                const marks = RB.Producer.getMarks(RB.EPUBReader.itemID);
+                const snippet = (marks.length > 0) ? RB.Producer.escapeHTML(marks[0].text.substring(0, 8)) : '';
+                const res = {
+                    visible: popup ? getComputedStyle(popup).display !== 'none' : false,
+                    rows: document.querySelectorAll('#lstProducerLog li').length,
+                    hasText: (snippet.length > 0) && (html.indexOf(snippet) >= 0),
+                };
+                RB.UI.closeDialog();
+                return res;
+            });
+            await new Promise((r) => setTimeout(r, 300));
+            check('producer log popup lists marks', prodLog.visible && prodLog.rows >= 2 && prodLog.hasText, JSON.stringify(prodLog));
+
+            // playback speed button
+            const prodSpeed = await safe(() => {
+                RB.EPUBReader.onProducerSpeed(1);
+                const faster = RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED');
+                const label  = (document.getElementById('txtProducerSpeed') || {}).textContent || '';
+                RB.EPUBReader.onProducerSpeed(-1);
+                const back = RB.EPUBReader.drs.getValue('EPUB_PLAYBACK_SPEED');
+                return { faster: faster, label: label, back: back };
+            });
+            check('producer speed button cycles speed', prodSpeed.faster === '1.1' && prodSpeed.label === '1.1×' && prodSpeed.back === '1.0', JSON.stringify(prodSpeed));
+
+            // replay the current sentence
+            const prodRepeat = await safe(() => {
+                const ok = RB.EPUBReader.epubPlayer.repeatCurrent();
+                const state = RB.EPUBReader.epubPlayer.getMOState();
+                RB.EPUBReader.epubPlayer.stop();
+                return { ok: ok, state: state };
+            });
+            check('producer repeat replays current sentence', prodRepeat.ok === true, JSON.stringify(prodRepeat));
+
+            // jump to the mark (same sentence: replay)
+            const prodJump = await safe(() => {
+                RB.EPUBReader.epubPlayer.playFromMOFragment('rb-tts-0', false);
+                const marks = RB.Producer.getMarks(RB.EPUBReader.itemID);
+                RB.EPUBReader.jumpToProducerMark(marks[marks.length - 1].id);
+                const id = RB.EPUBReader.epubPlayer.getCurrentMOID();
+                RB.EPUBReader.epubPlayer.stop();
+                return { id: id };
+            });
+            check('producer jump keeps the marked sentence', prodJump.id === 'rb-tts-0', JSON.stringify(prodJump));
+        }
+
+        // export / save / delete in settings
+        await page.goto(BASE + '/settings.html', { waitUntil: 'networkidle2' });
+        await new Promise((r) => setTimeout(r, 2500));
+        const prodExport = await safe(() => {
+            RB.Settings.refreshProducerLogSummary();
+            const summary = (document.getElementById('txtProducerLogSummary') || {}).textContent || '';
+            const csv  = RB.Producer.buildExport('csv');
+            const json = RB.Producer.buildExport('json');
+            let jsonOk = false;
+            if (json) {
+                try {
+                    const o = JSON.parse(json.text);
+                    jsonOk = (o.version === 1) && Array.isArray(o.books) && (o.books.length >= 1) && (o.books[0].marks.length >= 1);
+                } catch (e) { jsonOk = false; }
+            }
+            return {
+                summary: summary,
+                csvMime: csv ? csv.mime : null,
+                csvBom: csv ? (csv.text.charCodeAt(0) === 0xFEFF) : false,
+                csvHeader: csv ? csv.text.split('\r\n')[0] : '',
+                csvHasMark: csv ? (csv.text.indexOf('rb-tts-0') >= 0) : false,
+                jsonMime: json ? json.mime : null,
+                jsonOk: jsonOk,
+            };
+        });
+        check('producer summary counts marks', /1/.test(prodExport.summary), prodExport.summary);
+        check('producer CSV export', prodExport.csvBom && prodExport.csvMime === 'text/csv' && /book_title/.test(prodExport.csvHeader) && prodExport.csvHasMark, prodExport.csvHeader);
+        check('producer JSON export', prodExport.jsonOk && prodExport.jsonMime === 'application/json', prodExport.jsonMime);
+
+        const prodSave = await safe(() => new Promise((resolve) => {
+            const orig = RB.Producer.buildExport;
+            const exp  = orig('csv');
+            RB.Producer.buildExport = function() {
+                return { filename: 'rb-producer-test.csv', mime: 'text/csv', text: exp.text, marks: 1, books: 1 };
+            };
+            RB.Producer.save();
+            RB.Producer.buildExport = orig;
+            let tries = 0;
+            const poll = function() {
+                Commander.createEvent('checkFileExists', JSON.stringify({ path: 'data/exports/rb-producer-test.csv' }), function(exists) {
+                    tries++;
+                    if (exists === 'fileexists') {
+                        Commander.createEvent('deleteRelative', JSON.stringify({ path: 'exports/rb-producer-test.csv' }), function() {
+                            resolve({ exists: exists });
+                        }, function() {
+                            resolve({ exists: exists });
+                        });
+                    } else if (tries < 20) {
+                        setTimeout(poll, 100);
+                    } else {
+                        resolve({ exists: exists });
+                    }
+                }, function() {
+                    resolve({ exists: 'err' });
+                });
+            };
+            setTimeout(poll, 200);
+        }));
+        check('producer save writes file under exports', prodSave.exists === 'fileexists', prodSave.exists);
+
+        const prodDelete = await safe(() => {
+            const b = document.getElementById('btnProducerLogDelete');
+            b.click();
+            const confirmText = (document.getElementById('txtProducerLogDelete') || {}).textContent || '';
+            const stillThere  = RB.Producer.countAll().marks;
+            b.click();
+            return {
+                confirmText: confirmText,
+                stillThere: stillThere,
+                after: RB.Producer.countAll().marks,
+            };
+        });
+        check('producer delete asks confirmation then clears all marks', prodDelete.stillThere >= 1 && prodDelete.after === 0 && prodDelete.confirmText.length > 0, JSON.stringify(prodDelete));
+
+        // ---- old kana usage conversion for TTS (kyukana) ---------------
+        console.log('[kyukana]');
+        await openBook('旧かな文テスト');
+        let kyukanaStyle = null;
+        for (let i = 0; i < 15 && !kyukanaStyle; i++) {
+            kyukanaStyle = await safe(() => (RB.EPUBReader.epubPlayer) ? RB.EPUBReader.epubPlayer.getKyukanaStyle() : null);
+            if (!kyukanaStyle) { await new Promise((r) => setTimeout(r, 500)); }
+        }
+        check('kyukana detects old kana usage on open', kyukanaStyle === 'KYUKANA', '' + kyukanaStyle);
+        let kyukanaLoc = null;
+        for (let i = 0; i < 20; i++) {
+            kyukanaLoc = await safe(() => {
+                const p = RB.EPUBReader.epubPlayer;
+                if (!p || !p.isCurrentAssetTTS()) { return null; }
+                p.playFromMOFragment('rb-tts-0', false);
+                return p.getPlaybackLocation();
+            });
+            if (kyukanaLoc && kyukanaLoc.text) { break; }
+            await new Promise((r) => setTimeout(r, 500));
+        }
+        check('kyukana converts the spoken TTS text', kyukanaLoc && kyukanaLoc.text === '私はそう思いますが、彼は違うと言っていました。', kyukanaLoc ? kyukanaLoc.text : 'null');
+        check('kyukana keeps the displayed text in sourceText', kyukanaLoc && kyukanaLoc.sourceText === '私はさう思ひますが、彼は違ふと言つてゐました。', kyukanaLoc ? kyukanaLoc.sourceText : 'null');
+        const kyukanaSpeak = await safe(() => {
+            const orig = RB.EPUBReader.BrowserTts.speak;
+            let captured = null;
+            RB.EPUBReader.BrowserTts.speak = function(o) {
+                if (o && o.utterances && o.utterances.length > 0) { captured = o.utterances[0].text; }
+                return Promise.resolve({});
+            };
+            const ok = RB.EPUBReader.epubPlayer.repeatCurrent();
+            RB.EPUBReader.epubPlayer.stop();
+            RB.EPUBReader.BrowserTts.speak = orig;
+            return { ok: ok, captured: captured };
+        });
+        check('kyukana sends converted text to the TTS engine', kyukanaSpeak.captured === '私はそう思いますが、彼は違うと言っていました。', kyukanaSpeak.captured);
+        await page.screenshot({ path: SHOTS + '/07-kyukana.png' });
+
+        // setting off: no detection, no conversion
+        await safe(() => { localStorage.setItem('app_reader_tts_kyukana_key', 'false'); });
+        await openBook('旧かな文テスト');
+        let kyukanaOff = null;
+        for (let i = 0; i < 20; i++) {
+            kyukanaOff = await safe(() => {
+                const p = RB.EPUBReader.epubPlayer;
+                if (!p || !p.isCurrentAssetTTS()) { return null; }
+                p.playFromMOFragment('rb-tts-0', false);
+                const loc = p.getPlaybackLocation();
+                return { style: p.getKyukanaStyle(), text: loc ? loc.text : null };
+            });
+            if (kyukanaOff && kyukanaOff.text) { break; }
+            await new Promise((r) => setTimeout(r, 500));
+        }
+        check('kyukana setting off skips detection and conversion', kyukanaOff && kyukanaOff.style === null && kyukanaOff.text === '私はさう思ひますが、彼は違ふと言つてゐました。', JSON.stringify(kyukanaOff));
+        await safe(() => { localStorage.setItem('app_reader_tts_kyukana_key', 'true'); });
+
         // ---- cbz ------------------------------------------------------
         console.log('[cbz reader]');
         await openBook('Sample Comic');
@@ -259,6 +525,11 @@ async function main() {
         console.log('[color picker]');
         await page.goto(BASE + '/epub.settings.html', { waitUntil: 'networkidle2' });
         await new Promise((r) => setTimeout(r, 2500));
+        const kyukanaSetting = await safe(() => {
+            const cb = document.getElementById('inpchkToggleKyukana');
+            return { exists: !!cb, checked: cb ? cb.checked : null };
+        });
+        check('epub settings has kyukana toggle on by default', kyukanaSetting.exists && kyukanaSetting.checked === true, JSON.stringify(kyukanaSetting));
         await safe(() => { const b = document.getElementById('optPreferencesDialogBackColor'); if (b) b.click(); });
         await new Promise((r) => setTimeout(r, 400));
         const spectrum = await safe(() => ({
