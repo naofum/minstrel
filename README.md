@@ -12,7 +12,7 @@
 * Windows/PC での開発用に、小さな **Java のバックエンド**（JDK の `HttpServer`、依存ライブラリなし）がアプリを配信します。
 * **Android アプリ**は **Capacitor** とネイティブプラグインで作り直しました（音声の再生には **androidx.media3 / ExoPlayer** を使います）。
 
-* バージョン: 4.0.0
+* バージョン: 4.1.0
 * 作者: naofum@gmail.com
 * オリジナルの作者: [Alberto Pettarin][ap] / [ReadBeyond][rb]
 * ライセンス: MIT

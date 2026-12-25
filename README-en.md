@@ -14,7 +14,7 @@ Cordova build with a current architecture:
 * the **Android app** is rebuilt with **Capacitor** and native plugins
   (audio playback now uses **androidx.media3 / ExoPlayer**).
 
-* Version: 4.0.0
+* Version: 4.1.0
 * Author: naofum@gmail.com
 * Original author: [Alberto Pettarin][ap] / [ReadBeyond][rb]
 * License: MIT
