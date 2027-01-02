@@ -65,6 +65,20 @@ Changelog:
     background-color: #FF0000;
 }
 
+/* Fixed-layout pages: translucent backgrounds so the page image/text stays visible */
+.rb-fxl .rbActive0 { background-color: rgba(255, 255, 153, 0.40); }
+.rb-fxl .rbPaused0 { background-color: rgba(153, 255, 153, 0.40); }
+.rb-fxl .rbActive1 { background-color: rgba(204, 255, 255, 0.40); }
+.rb-fxl .rbPaused1 { background-color: rgba(0, 153, 255, 0.40); }
+.rb-fxl .rbActive2 { background-color: rgba(204, 204, 255, 0.40); }
+.rb-fxl .rbPaused2 { background-color: rgba(102, 0, 255, 0.40); }
+.rb-fxl .rbActive3 { background-color: rgba(153, 255, 153, 0.40); }
+.rb-fxl .rbPaused3 { background-color: rgba(0, 255, 0, 0.40); }
+.rb-fxl .rbActive4 { background-color: rgba(255, 204, 153, 0.40); }
+.rb-fxl .rbPaused4 { background-color: rgba(255, 153, 0, 0.40); }
+.rb-fxl .rbActive5 { background-color: rgba(255, 204, 204, 0.40); }
+.rb-fxl .rbPaused5 { background-color: rgba(255, 0, 0, 0.40); }
+
 /* underline / dotted */
 .rbActive6 {
     border-bottom: 3px solid black;

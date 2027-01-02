@@ -1366,6 +1366,13 @@ RB.EPUBReader.onAssetRendered = function(parameter) {
     // get rendition layout
     var renditionLayout = RB.EPUBReader.epubPlayer.getCurrentAssetRenditionLayout();
     
+    // fixed-layout pages use translucent highlights so the page image stays visible
+    if (renditionLayout === 'pre-paginated') {
+        RB.UI.addClass(RB.EPUBReader.UI.divContentColumn, 'rb-fxl');
+    } else {
+        RB.UI.removeClass(RB.EPUBReader.UI.divContentColumn, 'rb-fxl');
+    }
+    
     // has audio?
     var hasMO = RB.EPUBReader.epubPlayer.currentAssetHasAudio();
     
@@ -4852,8 +4859,9 @@ RB.EPUBReader.EPUBRenderer = function(assetManager, options) {
                 };
 
                 // no Media Overlays: read the text aloud with TTS
+                // (also for fixed-layout EPUBs with a text layer over the page image)
                 _currentRODTTS = false;
-                if ((!_currentRODMOValid) && (!_currentRODAllSkipped) && (_options['ttsEnabled']) && (this.getCurrentAssetRenditionLayout() !== 'pre-paginated')) {
+                if ((!_currentRODMOValid) && (!_currentRODAllSkipped) && (_options['ttsEnabled'])) {
                     var ttsFragments = RB.EPUBReader.TTSText.prepare(RB.UI.getElement(id)[0], _options['skipCategories']);
                     if (ttsFragments.length > 0) {
                         var createTTSRenderer = function(fragments) {
