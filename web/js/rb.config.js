@@ -46,15 +46,15 @@ RB.Config.Spinoff.Help.mail         = '';
 // public name and version strings
 RB.Config.Minstrel                  = {};
 RB.Config.Minstrel.publicName       = 'Minstrel';
-RB.Config.Minstrel.publicVersion    = '4.2.0';
+RB.Config.Minstrel.publicVersion    = '4.3.0';
 RB.Config.Minstrel.publicBuild      = '7fa72ad0';
-RB.Config.Minstrel.publicDate       = '2026-12-26';
+RB.Config.Minstrel.publicDate       = '2027-01-02';
 RB.Config.Minstrel.epubRSName       = 'Minstrel';
-RB.Config.Minstrel.epubRSVersion    = '4.2.0';
+RB.Config.Minstrel.epubRSVersion    = '4.3.0';
 
 // private version string
 // used for checking updates (change it at each release!)
-RB.Config.Minstrel.version          = '4.2.0';
+RB.Config.Minstrel.version          = '4.3.0';
 
 
 
